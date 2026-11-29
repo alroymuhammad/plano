@@ -19,7 +19,7 @@ export function runAgent({
     model: getModel(modelId),
     instructions,
     tools,
-    memory: memory && { store: memory, savePolicy: 'turn' },
+    memory: memory && { store: memory, savePolicy: 'run' },
     maxTurns: 75,
     observability,
   })
