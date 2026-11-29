@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
+import { DEFAULT_COMPACTION, runAgent } from '@plano/agents'
 import { createDb, createMemoryStore, schema } from '@plano/db'
 import { asc, eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
@@ -222,6 +223,89 @@ describe('chat router', () => {
       (await messagesOf(thread.id)).map((row) => row.content),
       ['Pertama', 'Satu.', 'Kedua', 'Dua.'],
     )
+  })
+
+  it('keeps every chat_message intact after agent working memory compacts', async (t) => {
+    const analyst = randomUUID()
+    await db.insert(schema.user).values({ id: analyst, name: 'E', email: `${analyst}@test.plano` })
+    const savedEnv = {
+      GATEWAY_API_KEY: process.env.GATEWAY_API_KEY,
+      GATEWAY_BASE_URL: process.env.GATEWAY_BASE_URL,
+    }
+    process.env.GATEWAY_API_KEY = 'test-gateway-key'
+    process.env.GATEWAY_BASE_URL = 'https://gateway.example.test/v1'
+    const modelRequests: string[] = []
+    t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
+      modelRequests.push(String(init?.body))
+      const chunk = (delta: object, finish_reason: string | null) =>
+        `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\n`
+      const body =
+        chunk(
+          { role: 'assistant', content: `Jawaban ${modelRequests.length}: ${'j'.repeat(400)}` },
+          null,
+        ) + chunk({}, 'stop')
+
+      return new Response(`${body}data: [DONE]\n\n`, {
+        headers: { 'content-type': 'text/event-stream' },
+      })
+    })
+    let compactions = 0
+    const run: RunChatAgent = (options) => {
+      assert.deepEqual(options.compaction, DEFAULT_COMPACTION)
+
+      return runAgent({
+        ...options,
+        tools: [],
+        compaction: {
+          ...options.compaction,
+          afterTokens: 500,
+          recentTurns: 1,
+          compactor: async () => {
+            compactions++
+            return { summary: 'Ringkasan percakapan' }
+          },
+        },
+      })
+    }
+
+    let threadId: string | undefined
+
+    try {
+      const sent: string[] = []
+
+      for (const n of [1, 2, 3, 4]) {
+        const message = `Pertanyaan ${n}: ${'p'.repeat(400)}`
+        const response = await post(run, analyst, { threadId, message })
+        await response.text()
+        sent.push(message)
+        threadId ??= (await threadsOf(analyst))[0].id
+      }
+
+      assert.ok(compactions > 0, 'working memory never compacted')
+      assert.doesNotMatch(modelRequests.at(-1)!, /Pertanyaan 1:/)
+
+      const saved = await messagesOf(threadId!)
+
+      assert.deepEqual(
+        saved.map((row) => [row.role, row.content.split(':')[0]]),
+        [1, 2, 3, 4].flatMap((n) => [
+          ['user', `Pertanyaan ${n}`],
+          ['assistant', `Jawaban ${n}`],
+        ]),
+      )
+      assert.deepEqual(
+        saved.filter((row) => row.role === 'user').map((row) => row.content),
+        sent,
+      )
+    } finally {
+      Object.assign(process.env, savedEnv)
+
+      if (threadId) {
+        await memoryStore.clear({ scope: { sessionId: threadId, userId: analyst } })
+      }
+
+      await db.delete(schema.user).where(eq(schema.user.id, analyst))
+    }
   })
 
   it('returns 404 for another Analyst’s or an unknown thread', async () => {

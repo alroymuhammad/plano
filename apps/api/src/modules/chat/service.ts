@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { agentToClientStream, type ClientStreamEvent } from '@anvia/client'
+import { DEFAULT_COMPACTION, type CompactionOptions } from '@plano/agents'
 import { schema, type createMemoryStore, type Db } from '@plano/db'
 import { and, eq, sql } from 'drizzle-orm'
 import { MAX_TITLE_LENGTH, type ChatThreadRef, type ChatTurnInput } from './schema'
@@ -15,6 +16,7 @@ export type RunChatAgent = (options: {
   memory: MemoryStore
   session: { sessionId: string; userId: string }
   abortSignal: AbortSignal
+  compaction: CompactionOptions
 }) => AgentEvents
 
 export const STREAM_ERROR_MESSAGE = 'Couldn’t get a response. Try again.'
@@ -114,6 +116,7 @@ export async function* streamChatTurn({
       memory: memoryStore,
       session: { sessionId: thread.id, userId: analystId },
       abortSignal,
+      compaction: DEFAULT_COMPACTION,
     }),
     mapError: (error) => {
       if (!abortSignal.aborted) {
