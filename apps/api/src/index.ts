@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server'
 import { zValidator } from '@hono/zod-validator'
-import { findDocuments, runAgent, webSearchTool } from '@plano/agents'
+import { createChatTools, findDocuments, runAgent } from '@plano/agents'
 import { createMemoryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
 import { Hono } from 'hono'
@@ -39,7 +39,8 @@ const routes = app
       db,
       memoryStore: createMemoryStore(db),
       getSession,
-      runChatAgent: (options) => runAgent({ ...options, tools: [webSearchTool], observability }),
+      runChatAgent: ({ tools, ...options }) =>
+        runAgent({ ...options, tools: createChatTools(tools), observability }),
     }),
   )
 
