@@ -9,6 +9,7 @@ import {
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { getDocument } from '../../../modules/documents/client'
 import { DocumentEditor } from '../../../modules/documents/components/document-editor'
+import { useActiveDocument } from '../../../modules/documents/hooks/use-active-document'
 import {
   takeCreatedDocument,
   useDocumentDraft,
@@ -38,15 +39,21 @@ export const Route = createFileRoute('/_authenticated/document/$documentId')({
 })
 
 function OpenDocument() {
-  const { document, draft } = Route.useLoaderData()
+  const { document, draft, activeKey } = Route.useLoaderData()
 
-  return <SavedDocument key={document.id} document={document} draft={draft} />
+  return <SavedDocument key={document.id} document={document} draft={draft} activeKey={activeKey} />
 }
 
-function SavedDocument({ document, draft }: OpenedDocument) {
+function SavedDocument({ document, draft, activeKey }: OpenedDocument) {
   const editor = useDocumentDraft({ document, draft })
 
   useWorkspaceHeader(editor.title, editor.status)
+  useActiveDocument({
+    key: activeKey ?? document.id,
+    title: editor.title,
+    getContext: editor.getContext,
+    appendContent: editor.appendContent,
+  })
 
   return (
     <DocumentEditor

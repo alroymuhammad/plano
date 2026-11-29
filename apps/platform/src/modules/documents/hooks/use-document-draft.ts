@@ -5,10 +5,26 @@ import { DocumentsSyncContext } from './use-documents-list'
 
 type Draft = { title: string; content: string }
 
-export type OpenedDocument = { document: AnalysisDocument; draft?: Draft }
+export type OpenedDocument = { document: AnalysisDocument; draft?: Draft; activeKey?: string }
 
 const CREATE_DELAY_MS = 500
 const SAVE_DELAY_MS = 600
+
+function appendToContent(current: string, addition: string) {
+  if (current.trim().length === 0) {
+    return addition
+  }
+
+  if (current.endsWith('\n\n')) {
+    return `${current}${addition}`
+  }
+
+  if (current.endsWith('\n')) {
+    return `${current}\n${addition}`
+  }
+
+  return `${current}\n\n${addition}`
+}
 
 const createdDocuments = new Map<string, OpenedDocument>()
 
@@ -22,10 +38,12 @@ export function takeCreatedDocument(id: string) {
 export function useDocumentDraft({
   document,
   draft,
+  activeKey,
   onCreated,
 }: {
   document: AnalysisDocument | null
   draft?: Draft
+  activeKey?: string
   onCreated?: (document: AnalysisDocument) => void
 }) {
   const [title, setTitle] = useState(draft?.title ?? document?.title ?? '')
@@ -40,6 +58,7 @@ export function useDocumentDraft({
   const handedOff = useRef(false)
   const mounted = useRef(false)
   const onCreatedRef = useRef(onCreated)
+  const activeKeyRef = useRef(activeKey)
   const sync = useContext(DocumentsSyncContext)
   const syncRef = useRef(sync)
   const { renamed } = sync
@@ -82,7 +101,11 @@ export function useDocumentDraft({
 
         if (mounted.current) {
           handedOff.current = true
-          createdDocuments.set(created.id, { document: created, draft: latest.current })
+          createdDocuments.set(created.id, {
+            document: created,
+            draft: latest.current,
+            activeKey: activeKeyRef.current,
+          })
           onCreatedRef.current?.(created)
         }
       } catch {
@@ -158,23 +181,47 @@ export function useDocumentDraft({
     }
   }, [persist])
 
-  function schedule() {
+  const schedule = useCallback(() => {
     clearTimeout(timer.current)
     const delay = documentId.current ? SAVE_DELAY_MS : CREATE_DELAY_MS
     timer.current = setTimeout(() => void persist(), delay)
-  }
+  }, [persist])
 
-  function changeTitle(value: string) {
-    latest.current.title = value
-    setTitle(value)
-    schedule()
-  }
+  const changeTitle = useCallback(
+    (value: string) => {
+      latest.current.title = value
+      setTitle(value)
+      schedule()
+    },
+    [schedule],
+  )
 
-  function changeContent(value: string) {
-    latest.current.content = value
-    setContent(value)
-    schedule()
-  }
+  const changeContent = useCallback(
+    (value: string) => {
+      latest.current.content = value
+      setContent(value)
+      schedule()
+    },
+    [schedule],
+  )
+
+  const getContext = useCallback(
+    () => ({ title: latest.current.title, content: latest.current.content }),
+    [],
+  )
+
+  const appendContent = useCallback(
+    (addition: string) => {
+      const trimmed = addition.trim()
+
+      if (!trimmed) {
+        return
+      }
+
+      changeContent(appendToContent(latest.current.content, trimmed))
+    },
+    [changeContent],
+  )
 
   function commitTitle() {
     if (documentId.current && !latest.current.title.trim()) {
@@ -185,5 +232,14 @@ export function useDocumentDraft({
     void persist()
   }
 
-  return { title, content, status, changeTitle, changeContent, commitTitle }
+  return {
+    title,
+    content,
+    status,
+    changeTitle,
+    changeContent,
+    commitTitle,
+    getContext,
+    appendContent,
+  }
 }
