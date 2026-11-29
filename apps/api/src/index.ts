@@ -1,14 +1,16 @@
 import { serve } from '@hono/node-server'
 import { zValidator } from '@hono/zod-validator'
-import { findDocuments } from '@plano/agents'
+import { findDocuments, runAgent, webSearchTool } from '@plano/agents'
+import { createMemoryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { auth, db } from './auth'
+import { createChatRouter } from './modules/chat/router'
 import { createDocumentsRouter } from './modules/documents/router'
 import { createFindDocumentsRouter } from './modules/find-documents/router'
 
-const { pipelineObservability } = createLens()
+const { observability, pipelineObservability } = createLens()
 const getSession = (headers: Headers) => auth.api.getSession({ headers })
 
 const app = new Hono()
@@ -21,14 +23,25 @@ app.post('/hello', zValidator('json', z.object({ name: z.string().min(1) })), (c
   c.json({ message: `Hello, ${c.req.valid('json').name}!` }),
 )
 
-const routes = app.route('/documents', createDocumentsRouter({ db, getSession })).route(
-  '/find-documents',
-  createFindDocumentsRouter({
-    getSession,
-    runFindDocuments: (prompt, options) =>
-      findDocuments(prompt, { ...options, observability: pipelineObservability }),
-  }),
-)
+const routes = app
+  .route('/documents', createDocumentsRouter({ db, getSession }))
+  .route(
+    '/find-documents',
+    createFindDocumentsRouter({
+      getSession,
+      runFindDocuments: (prompt, options) =>
+        findDocuments(prompt, { ...options, observability: pipelineObservability }),
+    }),
+  )
+  .route(
+    '/chat',
+    createChatRouter({
+      db,
+      memoryStore: createMemoryStore(db),
+      getSession,
+      runChatAgent: (options) => runAgent({ ...options, tools: [webSearchTool], observability }),
+    }),
+  )
 
 serve({ fetch: app.fetch, port: 3000 }, ({ port }) => {
   console.log(`api listening on http://localhost:${port}`)

@@ -17,6 +17,12 @@ importers:
 
   apps/api:
     dependencies:
+      '@anvia/client':
+        specifier: ^1.9.1
+        version: 1.9.1(@anvia/core@1.23.0(zod@4.6.7))
+      '@anvia/server':
+        specifier: ^1.5.1
+        version: 1.5.1(@anvia/client@1.9.1(@anvia/core@1.23.0(zod@4.6.7)))
       '@hono/node-server':
         specifier: ^2.1.9
         version: 2.1.9(hono@4.13.19)

@@ -9,6 +9,8 @@
     "test": "tsx --env-file=../../.env --test 'src/**/*.test.ts'"
   },
   "dependencies": {
+    "@anvia/client": "^1.9.1",
+    "@anvia/server": "^1.5.1",
     "@hono/node-server": "^2.1.9",
     "@hono/zod-validator": "^0.9.1",
     "@plano/agents": "workspace:*",
