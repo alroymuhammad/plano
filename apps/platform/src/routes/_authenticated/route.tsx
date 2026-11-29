@@ -36,6 +36,10 @@ import {
   startNewDocument,
 } from '../../modules/documents/components/documents-panel'
 import {
+  ActiveDocumentContext,
+  type ActiveDocument,
+} from '../../modules/documents/hooks/use-active-document'
+import {
   DocumentsSyncContext,
   useDocumentsList,
 } from '../../modules/documents/hooks/use-documents-list'
@@ -46,6 +50,7 @@ import {
 import type { SaveStatus } from '../../modules/documents/types'
 import { ChatPanel } from '../../modules/chat/components/chat-panel'
 import { useChatSession } from '../../modules/chat/hooks/use-chat-session'
+import { useChatThreads } from '../../modules/chat/hooks/use-chat-threads'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
 
@@ -86,10 +91,12 @@ function AuthenticatedLayout() {
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
+  const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null)
   const [sidebarView, setSidebarView] = useState<'menu' | 'documents' | 'find-documents'>('menu')
   const documentsList = useDocumentsList()
   const findDocuments = useFindDocuments()
-  const chatSession = useChatSession()
+  const chatThreads = useChatThreads()
+  const chatSession = useChatSession({ onThreadSaved: chatThreads.upsert, activeDocument })
   const { documentId } = useParams({ strict: false })
 
   async function handleDelete(id: string) {
@@ -310,9 +317,11 @@ function AuthenticatedLayout() {
 
         <ScrollArea className="min-h-0 flex-1">
           <WorkspaceHeaderContext.Provider value={setHeader}>
-            <DocumentsSyncContext.Provider value={documentsList.sync}>
-              <Outlet />
-            </DocumentsSyncContext.Provider>
+            <ActiveDocumentContext.Provider value={setActiveDocument}>
+              <DocumentsSyncContext.Provider value={documentsList.sync}>
+                <Outlet />
+              </DocumentsSyncContext.Provider>
+            </ActiveDocumentContext.Provider>
           </WorkspaceHeaderContext.Provider>
         </ScrollArea>
       </main>
@@ -324,7 +333,11 @@ function AuthenticatedLayout() {
         }`}
       >
         <div className="flex h-full w-80 flex-col">
-          <ChatPanel session={chatSession} onCollapse={() => setRightOpen(false)} />
+          <ChatPanel
+            session={chatSession}
+            threads={chatThreads}
+            onCollapse={() => setRightOpen(false)}
+          />
         </div>
       </aside>
     </div>
