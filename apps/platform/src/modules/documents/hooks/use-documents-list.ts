@@ -96,3 +96,5 @@ export function useDocumentsList() {
 
   return { documents, failed, sync, rename, remove }
 }
+
+export type DocumentsListController = ReturnType<typeof useDocumentsList>

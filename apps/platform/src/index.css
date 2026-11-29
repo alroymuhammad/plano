@@ -1,2 +1,31 @@
 @import '@plano/ui/globals.css';
 @source '.';
+
+@theme {
+  --animate-scan-beam: plano-scan-beam 1.8s ease-in-out infinite;
+  --animate-dot-pulse: plano-dot-pulse 1.1s ease-in-out infinite;
+
+  @keyframes plano-scan-beam {
+    0%,
+    100% {
+      transform: translateY(0);
+      opacity: 0.88;
+    }
+    50% {
+      transform: translateY(18px);
+      opacity: 1;
+    }
+  }
+
+  @keyframes plano-dot-pulse {
+    0%,
+    100% {
+      opacity: 0.35;
+      transform: scale(0.85);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+  }
+}
