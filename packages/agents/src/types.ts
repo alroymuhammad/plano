@@ -1,4 +1,4 @@
-import type { AgentPrompt, AnyTool, MemoryScope, MemoryStore } from '@anvia/core'
+import type { AgentPrompt, AnyTool, MemoryCompactor, MemoryScope, MemoryStore } from '@anvia/core'
 import type { EmbeddingModel } from '@anvia/core/embeddings'
 import type { AgentObservabilityOptions } from '@anvia/core/observability'
 import type { PipelineObservabilityOptions } from '@anvia/core/pipeline'
@@ -15,6 +15,16 @@ export type RunAgentOptions = {
   session?: MemoryScope
   observability?: AgentObservabilityOptions
   abortSignal?: AbortSignal
+  compaction?: CompactionOptions
+}
+
+export type CompactionOptions = {
+  afterTokens?: number
+  recentTurns?: number
+  recentToolTurns?: number
+  conflictRetries?: number
+  modelId?: string
+  compactor?: MemoryCompactor
 }
 
 export const FIND_DOCUMENTS_STAGES = [
