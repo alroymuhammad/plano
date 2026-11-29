@@ -7,7 +7,8 @@ Canonical product terms. Use them in UI, code, and docs, and avoid the listed sy
 - **Case**: a development or permit request under analysis: what activity, by whom, where. _Avoid_: permit check, application, ticket.
 - **Analyst**: the person running an Analysis Session. In the MVP, a planology student; later, a government reviewer or verifier. _Avoid_: user, reviewer (reserved for the later government role).
 - **Purpose Prompt**: the opening free text where the Analyst says what they're analysing and why. Seeds an Analysis Session. _Avoid_: query, search.
-- **Analysis Session**: the workspace for one Case: Case Details, Analysis Document (Analysis Draft), and chat. _Avoid_: project, conversation.
+- **Analysis Session**: the workspace for one Case: Case Details, Analysis Document (Analysis Draft), and optional Chat Threads. _Avoid_: project, conversation.
+- **Chat Thread**: a saved, multi-turn AI Chat conversation owned by an Analyst (global across their workspace, not locked to one Analysis Document), which may optionally include the currently open Analysis Document as context. _Avoid_: chat session, conversation, history item.
 - **Case Details**: the structured facts of a Case (activity, Area, zone, scale), used as the session title and header. _Avoid_: metadata, form.
 - **Analysis Document**: an Analyst's editable document belonging 1-to-1 to an Analysis Session (labeled **Documents** in the UI). Holds the editable title and Analysis Draft content, distinct from a Library Document. _Avoid_: note, file, editor doc.
 - **Analysis Draft**: the editable body of an Analysis Document: Applicable Provisions, what they say about the Case, conflicts, and the Analyst's own conclusion. _Avoid_: verdict, assessment, report.

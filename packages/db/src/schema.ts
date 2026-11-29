@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -9,6 +10,7 @@ import {
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core'
+import type { ChatSource } from './types'
 
 export const user = pgTable('user', {
   id: text().primaryKey(),
@@ -137,6 +139,37 @@ export const analysisDocument = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('analysis_document_analystId_updatedAt_idx').on(t.analystId, t.updatedAt)],
+)
+
+export const chatThread = pgTable(
+  'chat_thread',
+  {
+    id: text().primaryKey(),
+    analystId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('chat_thread_analystId_updatedAt_idx').on(t.analystId, t.updatedAt)],
+)
+
+export const chatMessageRole = pgEnum('chat_message_role', ['user', 'assistant'])
+
+export const chatMessage = pgTable(
+  'chat_message',
+  {
+    id: text().primaryKey(),
+    threadId: text()
+      .notNull()
+      .references(() => chatThread.id, { onDelete: 'cascade' }),
+    role: chatMessageRole().notNull(),
+    content: text().notNull(),
+    sources: jsonb().$type<ChatSource[]>(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('chat_message_threadId_createdAt_idx').on(t.threadId, t.createdAt)],
 )
 
 export {
