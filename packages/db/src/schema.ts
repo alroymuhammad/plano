@@ -124,6 +124,21 @@ export const passage = pgTable(
   (t) => [index('passage_documentId_idx').on(t.documentId)],
 )
 
+export const analysisDocument = pgTable(
+  'analysis_document',
+  {
+    id: text().primaryKey(),
+    analystId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    content: text().notNull().default(''),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('analysis_document_analystId_updatedAt_idx').on(t.analystId, t.updatedAt)],
+)
+
 export {
   agentMemoryErrors,
   agentMemoryMessages,
