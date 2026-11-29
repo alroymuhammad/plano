@@ -11,7 +11,9 @@
   "dependencies": {
     "@hono/node-server": "^2.1.9",
     "@hono/zod-validator": "^0.9.1",
+    "@plano/agents": "workspace:*",
     "@plano/db": "workspace:*",
+    "@plano/observability": "workspace:*",
     "better-auth": "^1.7.25",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.19",

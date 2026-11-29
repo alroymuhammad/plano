@@ -23,9 +23,15 @@ importers:
       '@hono/zod-validator':
         specifier: ^0.9.1
         version: 0.9.1(hono@4.13.19)(zod@4.6.7)
+      '@plano/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@plano/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@plano/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       better-auth:
         specifier: ^1.7.25
         version: 1.7.25(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(postgres@4.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
