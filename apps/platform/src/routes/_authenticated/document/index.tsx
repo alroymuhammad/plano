@@ -1,56 +1,40 @@
-import { Input } from '@plano/ui/components/input'
-import { Separator } from '@plano/ui/components/separator'
-import { Textarea } from '@plano/ui/components/textarea'
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router'
+import { DocumentEditor } from '../../../modules/documents/components/document-editor'
+import { useDocumentDraft } from '../../../modules/documents/hooks/use-document-draft'
+import { useWorkspaceHeader } from '../../../modules/documents/hooks/use-workspace-header'
 
-export const Route = createFileRoute('/_authenticated/editor')({
-  component: Editor,
+export const Route = createFileRoute('/_authenticated/document/')({
+  component: NewDocumentRoute,
 })
 
-function countWords(text: string): number {
-  const trimmed = text.trim()
+function NewDocumentRoute() {
+  const visit = useRouterState({ select: (state) => state.resolvedLocation?.state.__TSR_key })
 
-  if (!trimmed) {
-    return 0
-  }
-
-  return trimmed.split(/\s+/).length
+  return <NewDocument key={visit} />
 }
 
-function Editor() {
-  const [title, setTitle] = useState('')
-  const [content, setContent] = useState('')
-  const words = countWords(content)
+function NewDocument() {
+  const navigate = useNavigate()
+  const draft = useDocumentDraft({
+    document: null,
+    onCreated: (document) =>
+      navigate({
+        to: '/document/$documentId',
+        params: { documentId: document.id },
+        replace: true,
+      }),
+  })
+
+  useWorkspaceHeader(draft.title, draft.status)
 
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-8 py-10">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#1B3B5C]">Editor</p>
-
-        <Input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder="Untitled spatial planning analysis…"
-          aria-label="Analysis title"
-          className="mt-2 h-auto border-0 bg-transparent px-0 py-1 text-2xl font-semibold tracking-tight text-[#0F1E2E] shadow-none placeholder:text-[#8A9BAE] focus-visible:ring-0"
-        />
-
-        <Separator className="my-5 bg-[#E6EDF4]" />
-
-        <Textarea
-          value={content}
-          onChange={(event) => setContent(event.target.value)}
-          placeholder="Start writing your case overview, applicable RTRW/RDTR regulations, and compliance findings…"
-          aria-label="Analysis notes"
-          className="min-h-[360px] flex-1 resize-none border-0 bg-transparent px-0 py-0 text-sm leading-relaxed text-[#0F1E2E] shadow-none placeholder:text-[#8A9BAE] focus-visible:ring-0"
-        />
-      </div>
-
-      <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[#E6EDF4] px-6 text-xs text-[#5E7287]">
-        <span>Editor draft workspace</span>
-        <span>{words === 1 ? '1 word' : `${words} words`}</span>
-      </footer>
-    </div>
+    <DocumentEditor
+      title={draft.title}
+      content={draft.content}
+      hint="Add a title to save this document"
+      onTitleChange={draft.changeTitle}
+      onContentChange={draft.changeContent}
+      onTitleCommit={draft.commitTitle}
+    />
   )
 }
