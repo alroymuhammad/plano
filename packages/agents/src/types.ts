@@ -27,6 +27,21 @@ export type CompactionOptions = {
   compactor?: MemoryCompactor
 }
 
+export type WebSearchSource = {
+  title: string
+  url: string
+  snippet?: string
+}
+
+export type WebSearchResult = {
+  text: string
+  sources: WebSearchSource[]
+}
+
+export type ChatToolOptions = {
+  webSearch?: boolean
+}
+
 export const FIND_DOCUMENTS_STAGES = [
   'scope',
   'clarify',

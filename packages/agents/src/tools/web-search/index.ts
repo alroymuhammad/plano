@@ -1,6 +1,6 @@
 import { createTool } from '@anvia/core'
 import { z } from 'zod'
-import { searchWeb } from './service'
+import { searchWebWithSources } from './service'
 
 export function createWebSearchTool(maxCalls = Infinity) {
   let calls = 0
@@ -13,11 +13,15 @@ export function createWebSearchTool(maxCalls = Infinity) {
       query: z.string().trim().min(1),
     }),
     handler: ({ query }) => {
-      if (calls >= maxCalls)
-        return `Search limit of ${maxCalls} reached. Answer with what you have.`
+      if (calls >= maxCalls) {
+        return {
+          text: `Search limit of ${maxCalls} reached. Answer with what you have.`,
+          sources: [],
+        }
+      }
 
       calls++
-      return searchWeb(query)
+      return searchWebWithSources(query)
     },
   })
 }
