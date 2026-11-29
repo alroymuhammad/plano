@@ -1,6 +1,4 @@
 import { Avatar, AvatarFallback } from '@plano/ui/components/avatar'
-import { Badge } from '@plano/ui/components/badge'
-import { Bubble, BubbleContent } from '@plano/ui/components/bubble'
 import { Button } from '@plano/ui/components/button'
 import {
   DropdownMenu,
@@ -10,20 +8,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@plano/ui/components/dropdown-menu'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from '@plano/ui/components/input-group'
-import { Message, MessageContent, MessageHeader } from '@plano/ui/components/message'
-import {
-  MessageScroller,
-  MessageScrollerContent,
-  MessageScrollerItem,
-  MessageScrollerProvider,
-  MessageScrollerViewport,
-} from '@plano/ui/components/message-scroller'
 import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Separator } from '@plano/ui/components/separator'
 import {
@@ -36,7 +20,6 @@ import {
   useRouter,
 } from '@tanstack/react-router'
 import {
-  ArrowUp,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
@@ -61,6 +44,8 @@ import {
   type WorkspaceHeader,
 } from '../../modules/documents/hooks/use-workspace-header'
 import type { SaveStatus } from '../../modules/documents/types'
+import { ChatPanel } from '../../modules/chat/components/chat-panel'
+import { useChatSession } from '../../modules/chat/hooks/use-chat-session'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
 
@@ -104,6 +89,7 @@ function AuthenticatedLayout() {
   const [sidebarView, setSidebarView] = useState<'menu' | 'documents' | 'find-documents'>('menu')
   const documentsList = useDocumentsList()
   const findDocuments = useFindDocuments()
+  const chatSession = useChatSession()
   const { documentId } = useParams({ strict: false })
 
   async function handleDelete(id: string) {
@@ -338,109 +324,7 @@ function AuthenticatedLayout() {
         }`}
       >
         <div className="flex h-full w-80 flex-col">
-          <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#E6EDF4] px-3">
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => setRightOpen(false)}
-                aria-label="Collapse AI Chat panel"
-                className="text-[#5E7287] hover:bg-[#EFF4F8] hover:text-[#0F1E2E]"
-              >
-                <ChevronsRight className="size-4" />
-              </Button>
-              <span className="text-sm font-semibold text-[#0F1E2E]">AI Chat</span>
-            </div>
-
-            <Badge
-              variant="outline"
-              className="rounded-md border-[#C6D5E3] bg-[#EFF4F8] px-2 py-0.5 text-[11px] font-medium text-[#1B3B5C]"
-            >
-              Assistant
-            </Badge>
-          </div>
-
-          <MessageScrollerProvider>
-            <MessageScroller className="min-h-0 flex-1 bg-[#F8FAFC]">
-              <MessageScrollerViewport className="p-4">
-                <MessageScrollerContent className="gap-4">
-                  <MessageScrollerItem>
-                    <Message align="start">
-                      <MessageContent>
-                        <MessageHeader className="px-0 text-[11px] font-semibold uppercase tracking-wider text-[#1B3B5C]">
-                          Research Assistant
-                        </MessageHeader>
-                        <Bubble variant="outline" className="max-w-full">
-                          <BubbleContent className="border-[#D6E0EA] bg-white text-[#465A70] shadow-2xs">
-                            Ask questions about Library regulations, verify zoning clauses, or draft
-                            sections for your analysis notes.
-                          </BubbleContent>
-                        </Bubble>
-                      </MessageContent>
-                    </Message>
-                  </MessageScrollerItem>
-
-                  <MessageScrollerItem>
-                    <div className="flex flex-col gap-1.5">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled
-                        className="h-auto justify-start border-dashed border-[#CBD6E2] bg-white/80 px-3 py-2 text-left text-xs font-normal whitespace-normal text-[#54677B] shadow-none"
-                      >
-                        Summarize applicable RTRW provisions
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled
-                        className="h-auto justify-start border-dashed border-[#CBD6E2] bg-white/80 px-3 py-2 text-left text-xs font-normal whitespace-normal text-[#54677B] shadow-none"
-                      >
-                        Check zoning compliance for current case
-                      </Button>
-                    </div>
-                  </MessageScrollerItem>
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-            </MessageScroller>
-          </MessageScrollerProvider>
-
-          <div className="shrink-0 border-t border-[#E6EDF4] bg-white p-3">
-            <div className="mb-2 flex flex-wrap items-center gap-1.5">
-              <Badge
-                variant="secondary"
-                className="rounded border border-[#D6E0EA] bg-[#EFF4F8] px-2 py-0.5 text-[11px] font-medium text-[#1E3145]"
-              >
-                Library
-              </Badge>
-              <Badge
-                variant="secondary"
-                className="rounded border border-[#D6E0EA] bg-[#EFF4F8] px-2 py-0.5 text-[11px] font-medium text-[#1E3145]"
-              >
-                Current analysis
-              </Badge>
-            </div>
-
-            <InputGroup className="border-[#CBD6E2] bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#1B3B5C] has-[[data-slot=input-group-control]:focus-visible]:ring-[#1B3B5C]/15">
-              <InputGroupTextarea
-                rows={2}
-                disabled
-                placeholder="Ask AI about regulations or your notes…"
-                className="min-h-14 px-3 py-2.5 text-sm text-[#0F1E2E] placeholder:text-[#8A9BAE]"
-              />
-              <InputGroupAddon align="block-end" className="justify-end px-2.5 pb-2 pt-0">
-                <InputGroupButton
-                  variant="default"
-                  size="icon-sm"
-                  disabled
-                  aria-label="Send message"
-                  className="bg-[#1B3B5C] text-white hover:bg-[#142D47]"
-                >
-                  <ArrowUp className="size-4" />
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-          </div>
+          <ChatPanel session={chatSession} onCollapse={() => setRightOpen(false)} />
         </div>
       </aside>
     </div>
