@@ -2,39 +2,18 @@ import { Alert, AlertDescription } from '@plano/ui/components/alert'
 import { Button } from '@plano/ui/components/button'
 import { Field, FieldGroup, FieldLabel } from '@plano/ui/components/field'
 import { Input } from '@plano/ui/components/input'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { authClient } from '../../modules/auth/client'
 import { AuthLayout, PasswordInput } from '../../modules/auth/components/auth-layout'
-
-function safeRedirectTarget(value: unknown): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined
-  }
-
-  if (!value.startsWith('/') || value.startsWith('//')) {
-    return undefined
-  }
-
-  return value
-}
+import { useAuth } from '../../modules/auth/hooks/use-auth'
 
 export const Route = createFileRoute('/_auth/signin')({
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
-    const target = safeRedirectTarget(search.redirect)
-
-    if (!target) {
-      return {}
-    }
-
-    return { redirect: target }
-  },
   component: SignIn,
 })
 
 function SignIn() {
-  const navigate = useNavigate()
-  const { redirect: redirectTo } = Route.useSearch()
+  const auth = useAuth()
+  const router = useRouter()
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
 
@@ -43,23 +22,18 @@ function SignIn() {
     const form = new FormData(event.currentTarget)
     setError(undefined)
     setPending(true)
-    const { error: authError } = await authClient.signIn.email({
+    const { error: authError } = await auth.signIn({
       email: String(form.get('email') ?? ''),
       password: String(form.get('password') ?? ''),
     })
     setPending(false)
 
     if (authError) {
-      setError(authError.message)
+      setError(authError)
       return
     }
 
-    if (redirectTo) {
-      navigate({ href: redirectTo })
-      return
-    }
-
-    navigate({ to: '/editor' })
+    await router.invalidate()
   }
 
   return (

@@ -1,6 +1,6 @@
 # 0031 — TanStack Router pathless layouts for auth guards
 
-Status: accepted
+Status: superseded by 0032
 Date: 2026-11-27
 
 ## Context

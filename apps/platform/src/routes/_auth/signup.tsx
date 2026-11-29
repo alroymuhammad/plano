@@ -2,17 +2,18 @@ import { Alert, AlertDescription } from '@plano/ui/components/alert'
 import { Button } from '@plano/ui/components/button'
 import { Field, FieldGroup, FieldLabel } from '@plano/ui/components/field'
 import { Input } from '@plano/ui/components/input'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { authClient } from '../../modules/auth/client'
 import { AuthLayout, PasswordInput } from '../../modules/auth/components/auth-layout'
+import { useAuth } from '../../modules/auth/hooks/use-auth'
 
 export const Route = createFileRoute('/_auth/signup')({
   component: SignUp,
 })
 
 function SignUp() {
-  const navigate = useNavigate()
+  const auth = useAuth()
+  const router = useRouter()
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
 
@@ -21,7 +22,7 @@ function SignUp() {
     const form = new FormData(event.currentTarget)
     setError(undefined)
     setPending(true)
-    const { error: authError } = await authClient.signUp.email({
+    const { error: authError } = await auth.signUp({
       name: String(form.get('name') ?? ''),
       email: String(form.get('email') ?? ''),
       password: String(form.get('password') ?? ''),
@@ -29,11 +30,11 @@ function SignUp() {
     setPending(false)
 
     if (authError) {
-      setError(authError.message)
+      setError(authError)
       return
     }
 
-    navigate({ to: '/editor' })
+    await router.invalidate()
   }
 
   return (

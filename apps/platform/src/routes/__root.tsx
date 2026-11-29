@@ -1,10 +1,8 @@
 import { Outlet, createRootRouteWithContext } from '@tanstack/react-router'
-import type { AuthSession } from '../modules/auth/client'
+import type { AuthContextValue } from '../modules/auth/hooks/use-auth'
 
 export type RouterContext = {
-  auth: {
-    getSession: () => Promise<AuthSession | null>
-  }
+  auth: AuthContextValue
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
