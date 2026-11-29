@@ -4,6 +4,7 @@ export { runAgent } from './core'
 export type {
   DocumentsResult,
   FindDocumentsOptions,
+  FindDocumentsStage,
   IngestDocumentInput,
   IngestDocumentOptions,
   IngestDocumentResult,

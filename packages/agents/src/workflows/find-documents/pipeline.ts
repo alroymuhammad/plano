@@ -1,5 +1,5 @@
 import { generateCompletion } from '@anvia/core'
-import { Pipeline } from '@anvia/core/pipeline'
+import { Pipeline, type PipelineRunObserver } from '@anvia/core/pipeline'
 import { runAgent } from '../../core'
 import { createWebSearchTool } from '../../tools/web-search'
 import { searchWeb } from '../../tools/web-search/service'
@@ -7,6 +7,7 @@ import { z } from 'zod'
 import {
   type DocumentsResult,
   DocumentsResultSchema,
+  FIND_DOCUMENTS_STAGES,
   FindDocumentsInputSchema,
   type FindDocumentsOptions,
   type RulePlan,
@@ -35,8 +36,27 @@ function ruleName(rule: RulePlan['rules'][number]) {
   return parts.filter(Boolean).join(' ')
 }
 
+export function createStageObserver(
+  onStage: FindDocumentsOptions['onStage'],
+): PipelineRunObserver | undefined {
+  if (!onStage) {
+    return undefined
+  }
+
+  return {
+    onEvent: (event) => {
+      const stage = FIND_DOCUMENTS_STAGES.find((id) => id === event.node.id)
+
+      if (event.type === 'stage_started' && stage) {
+        onStage(stage)
+      }
+    },
+  }
+}
+
 export function createFindDocumentsPipeline(options: FindDocumentsOptions = {}) {
   const searchPipeline = createSearchPipeline(options)
+  const observer = createStageObserver(options.onStage)
 
   return new Pipeline({
     id: 'find-documents',
@@ -46,9 +66,10 @@ export function createFindDocumentsPipeline(options: FindDocumentsOptions = {}) 
   })
     .step({
       id: 'scope',
-      run: async ({ input }) => {
+      run: async ({ input, abortSignal }) => {
         const result = await generateCompletion({
           model: getModel(),
+          abortSignal,
           prompt: input.findDocumentPrompt,
           instructions: SCOPE_INSTRUCTIONS,
           outputSchema: ScopeSchema,
@@ -73,6 +94,7 @@ export function createFindDocumentsPipeline(options: FindDocumentsOptions = {}) 
         const { output } = await searchPipeline.run({
           input: { request: input.request },
           abortSignal,
+          observer,
         })
 
         return output
@@ -89,8 +111,9 @@ function createSearchPipeline(options: FindDocumentsOptions) {
   })
     .step({
       id: 'clarify',
-      run: async ({ input }) => {
+      run: async ({ input, abortSignal }) => {
         const rules = await runAgent({
+          abortSignal,
           prompt: input.request,
           instructions: CLARIFY_INSTRUCTIONS,
           tools: [createWebSearchTool(CLARIFY_SEARCHES)],
@@ -101,9 +124,10 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     })
     .step({
       id: 'plan',
-      run: async ({ input }) => {
+      run: async ({ input, abortSignal }) => {
         const result = await generateCompletion({
           model: getModel(),
+          abortSignal,
           prompt: `Request: ${input.request}\n\nClarified rules:\n${input.rules}`,
           instructions: PLAN_INSTRUCTIONS,
           outputSchema: RulePlanSchema,
@@ -126,9 +150,10 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     })
     .step({
       id: 'search',
-      run: async ({ input }) => {
+      run: async ({ input, abortSignal }) => {
         const found = await Promise.all(
           input.queries.map(async (query) => {
+            abortSignal?.throwIfAborted()
             const results = await searchWeb(query).catch((error: Error) => {
               throw new Error(`search feat is unable to proceed due to ${error.message}`)
             })
@@ -141,9 +166,10 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     })
     .step({
       id: 'answer',
-      run: async ({ input }) => {
+      run: async ({ input, abortSignal }) => {
         const result = await generateCompletion({
           model: getModel(),
+          abortSignal,
           prompt: `Request: ${input.request}\n\nPlan:\n${JSON.stringify(input.plan, null, 2)}\n\nSearch results per rule:\n${input.found}`,
           instructions: ANSWER_INSTRUCTIONS,
           outputSchema: DocumentsResultSchema.omit({ status: true, message: true }),

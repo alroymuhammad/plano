@@ -12,6 +12,7 @@ export function runAgent({
   memory,
   session,
   observability,
+  abortSignal,
 }: RunAgentOptions) {
   const agent = new Agent({
     id: 'assistant',
@@ -22,5 +23,5 @@ export function runAgent({
     maxTurns: 75,
     observability,
   })
-  return agent.stream({ prompt, session })
+  return agent.stream({ prompt, session, abortSignal })
 }

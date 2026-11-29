@@ -14,11 +14,24 @@ export type RunAgentOptions = {
   memory?: MemoryStore
   session?: MemoryScope
   observability?: AgentObservabilityOptions
+  abortSignal?: AbortSignal
 }
+
+export const FIND_DOCUMENTS_STAGES = [
+  'scope',
+  'clarify',
+  'plan',
+  'queries',
+  'search',
+  'answer',
+] as const
+
+export type FindDocumentsStage = (typeof FIND_DOCUMENTS_STAGES)[number]
 
 export type FindDocumentsOptions = {
   observability?: PipelineObservabilityOptions
   signal?: AbortSignal
+  onStage?: (stage: FindDocumentsStage) => void
 }
 
 const LevelSchema = z.enum(['national', 'province', 'city'])
