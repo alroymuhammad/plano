@@ -68,10 +68,6 @@ async function drain(events: AsyncIterable<unknown>) {
   }
 }
 
-function text(value: unknown) {
-  return JSON.stringify(value)
-}
-
 describe('runAgent compaction', () => {
   const db = createDb(process.env.DATABASE_URL!)
   const memory = createMemoryStore(db)
@@ -132,10 +128,10 @@ describe('runAgent compaction', () => {
     await converse(session, 500)
 
     assert.ok(calls.length > 0, 'never compacted')
-    assert.match(text(calls[0].messages), /Fakta 1:/)
-    assert.doesNotMatch(text(calls.at(-1)!.messages), /Fakta [34]:/)
+    assert.match(JSON.stringify(calls[0].messages), /Fakta 1:/)
+    assert.doesNotMatch(JSON.stringify(calls.at(-1)!.messages), /Fakta [34]:/)
 
-    const lastRequest = text(requests.at(-1)!.messages)
+    const lastRequest = JSON.stringify(requests.at(-1)!.messages)
 
     assert.match(lastRequest, new RegExp(`SUMMARY ${calls.length}`))
     assert.doesNotMatch(lastRequest, /Fakta 1:|Dicatat 1:/)
@@ -178,9 +174,9 @@ describe('runAgent compaction', () => {
     )
 
     assert.ok(calls.length > 0, 'never compacted')
-    assert.match(text(calls[0].messages), /Hasil 1:/)
+    assert.match(JSON.stringify(calls[0].messages), /Hasil 1:/)
 
-    const lastRequest = text(requests.at(-1)!.messages)
+    const lastRequest = JSON.stringify(requests.at(-1)!.messages)
 
     assert.match(lastRequest, /SUMMARY/)
     assert.doesNotMatch(lastRequest, /Hasil 1:|Hasil 2:/)

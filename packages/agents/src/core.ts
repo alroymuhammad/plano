@@ -13,10 +13,12 @@ export const DEFAULT_COMPACTION = {
 } satisfies CompactionOptions
 
 function memoryCompaction(options: CompactionOptions): MemoryCompactionOptions {
-  const { afterTokens, recentTurns, recentToolTurns, conflictRetries, modelId, compactor } = {
-    ...DEFAULT_COMPACTION,
-    ...options,
-  }
+  const afterTokens = options.afterTokens ?? DEFAULT_COMPACTION.afterTokens
+  const recentTurns = options.recentTurns ?? DEFAULT_COMPACTION.recentTurns
+  const recentToolTurns = options.recentToolTurns ?? DEFAULT_COMPACTION.recentToolTurns
+  const conflictRetries = options.conflictRetries ?? DEFAULT_COMPACTION.conflictRetries
+  const modelId = options.modelId ?? DEFAULT_COMPACTION.modelId
+  const { compactor } = options
 
   return {
     trigger: { afterTokens },
