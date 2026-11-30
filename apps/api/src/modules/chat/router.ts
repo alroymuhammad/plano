@@ -8,6 +8,7 @@ import {
   getThreadWithMessages,
   listThreads,
   renameThread,
+  resolveLibraryScope,
   resolveThread,
   streamChatTurn,
   type ChatDeps,
@@ -70,6 +71,17 @@ export function createChatRouter({ getSession, ...deps }: ChatDeps & { getSessio
     })
     .post('/messages', zValidator('json', chatTurnInput), async (c) => {
       const input = c.req.valid('json')
+      const library = await resolveLibraryScope(db, c.var.analystId, {
+        librarySearch: input.tools.librarySearch,
+        libraryDocumentIds: input.libraryDocumentIds,
+      })
+
+      if (library.status === 'unusable') {
+        throw new HTTPException(400, {
+          message: 'Library Documents are missing, not ready, or no longer in your Library',
+        })
+      }
+
       const thread = await resolveThread(db, c.var.analystId, input)
 
       if (!thread) {
@@ -82,6 +94,7 @@ export function createChatRouter({ getSession, ...deps }: ChatDeps & { getSessio
         message: input.message,
         tools: input.tools,
         documentContext: input.documentContext,
+        libraryScope: library.scope,
         abortSignal: c.req.raw.signal,
       })
 

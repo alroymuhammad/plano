@@ -198,7 +198,7 @@ describe('chat router', () => {
     assert.equal(thread.title.length, 60)
     assert.deepEqual(events.at(-2)!.data, { id: thread.id, title })
     assert.equal(received!.prompt, message.trim())
-    assert.deepEqual(received!.tools, { webSearch: true })
+    assert.deepEqual(received!.tools, { webSearch: true, librarySearch: false })
     assert.equal(received!.memory, memoryStore)
     assert.deepEqual(received!.session, { sessionId: thread.id, userId: analystA })
 
@@ -239,7 +239,7 @@ describe('chat router', () => {
       const events = parseEvents(await response.text())
 
       assert.equal(response.status, 200)
-      assert.deepEqual(received!.tools, { webSearch: false })
+      assert.deepEqual(received!.tools, { webSearch: false, librarySearch: false })
       assert.equal(
         events.some((event) => event.type === 'data' && event.name === 'sources'),
         false,
@@ -326,11 +326,13 @@ describe('chat router', () => {
 
     const expectedSources = [
       {
+        kind: 'web',
         title: 'Perda Surabaya 3/2025',
         url: 'https://jdih.surabaya.go.id/perda-3-2025',
         snippet: 'Rencana Tata Ruang Wilayah Kota Surabaya.',
       },
       {
+        kind: 'web',
         title: 'BPK Peraturan',
         url: 'https://peraturan.bpk.go.id/Details/12345',
       },
@@ -344,7 +346,7 @@ describe('chat router', () => {
       const events = parseEvents(await response.text())
 
       assert.equal(response.status, 200)
-      assert.deepEqual(received!.tools, { webSearch: true })
+      assert.deepEqual(received!.tools, { webSearch: true, librarySearch: false })
 
       const sourcesEvent = events.find((event) => event.type === 'data' && event.name === 'sources')
 
@@ -896,6 +898,380 @@ describe('chat router', () => {
           ['assistant', 'Draft masih kosong.'],
         ],
       )
+    } finally {
+      await db.delete(schema.user).where(eq(schema.user.id, analyst))
+    }
+  })
+
+  it('rejects invalid tools.librarySearch values', async () => {
+    const response = await post(unused, analystA, {
+      message: 'Halo',
+      tools: { librarySearch: 'yes' },
+    })
+
+    assert.equal(response.status, 400)
+  })
+
+  it('forwards mentioned Library Documents and rejects missing, unowned, unready or malformed ids with 400', async () => {
+    const owner = randomUUID()
+    const stranger = randomUUID()
+    const libraryRow = (analystId: string, ingestStatus: 'ready' | 'ingesting' | 'failed') => ({
+      id: randomUUID(),
+      analystId,
+      title: `Dokumen ${ingestStatus}`,
+      type: 'Dokumen',
+      area: 'Kota Surabaya',
+      fileHash: randomUUID(),
+      storageUri: 'file:///nonexistent.pdf',
+      pageCount: 1,
+      ingestStatus,
+    })
+    const ready = libraryRow(owner, 'ready')
+    const alsoReady = libraryRow(owner, 'ready')
+    const ingesting = libraryRow(owner, 'ingesting')
+    const failed = libraryRow(owner, 'failed')
+    const foreign = libraryRow(stranger, 'ready')
+    let received: RunOptions | undefined
+    const run: RunChatAgent = (options) => {
+      received = options
+      return reply('Jawaban')(options)
+    }
+
+    await db.insert(schema.user).values([
+      { id: owner, name: 'Mention Owner', email: `${owner}@test.plano` },
+      { id: stranger, name: 'Mention Stranger', email: `${stranger}@test.plano` },
+    ])
+
+    try {
+      await db.insert(schema.document).values([ready, alsoReady, ingesting, failed, foreign])
+
+      for (const libraryDocumentIds of [
+        [ingesting.id],
+        [failed.id],
+        [foreign.id],
+        [randomUUID()],
+        [ready.id, foreign.id],
+        'not-an-array',
+        [''],
+      ]) {
+        const response = await post(unused, owner, { message: 'Halo', libraryDocumentIds })
+
+        assert.equal(response.status, 400)
+      }
+
+      assert.equal((await threadsOf(owner)).length, 0)
+
+      const response = await post(run, owner, {
+        message: 'Apa isi dokumen ini?',
+        tools: { webSearch: false, librarySearch: false },
+        libraryDocumentIds: [ready.id, alsoReady.id, ready.id],
+      })
+
+      await response.text()
+
+      assert.equal(response.status, 200)
+      assert.deepEqual(received!.tools, {
+        webSearch: false,
+        librarySearch: true,
+        libraryScope: {
+          documentIds: [ready.id, alsoReady.id],
+          mentionedDocuments: [
+            {
+              id: ready.id,
+              title: ready.title,
+              type: ready.type,
+              number: null,
+              year: null,
+              area: ready.area,
+            },
+            {
+              id: alsoReady.id,
+              title: alsoReady.title,
+              type: alsoReady.type,
+              number: null,
+              year: null,
+              area: alsoReady.area,
+            },
+          ],
+        },
+      })
+      assert.match(received!.prompt, /<mentioned_library_documents>/)
+      assert.match(received!.prompt, new RegExp(ready.id))
+      assert.match(received!.prompt, /Dokumen ready/)
+
+      const broad = await post(run, owner, {
+        message: 'Cari di Library',
+        tools: { webSearch: false, librarySearch: true },
+      })
+
+      await broad.text()
+
+      assert.equal(broad.status, 200)
+      assert.equal(received!.tools.librarySearch, true)
+      assert.deepEqual(received!.tools.libraryScope?.mentionedDocuments, [])
+      assert.deepEqual(
+        [...(received!.tools.libraryScope?.documentIds ?? [])].sort(),
+        [ready.id, alsoReady.id].sort(),
+      )
+      assert.doesNotMatch(received!.prompt, /<mentioned_library_documents>/)
+
+      const plain = await post(run, owner, { message: 'Tanpa mention' })
+
+      await plain.text()
+
+      assert.deepEqual(received!.tools, { webSearch: true, librarySearch: false })
+    } finally {
+      await db.delete(schema.user).where(inArray(schema.user.id, [owner, stranger]))
+      await db.delete(schema.document).where(inArray(schema.document.analystId, [owner, stranger]))
+    }
+  })
+
+  it('streams and persists deduplicated Library Citations alongside web sources', async () => {
+    const analyst = randomUUID()
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'RagCitations', email: `${analyst}@test.plano` })
+    let received: RunOptions | undefined
+    const libraryResult = [
+      {
+        passageId: 'doc-1:0',
+        document: {
+          id: 'doc-1',
+          title: 'Perda Surabaya 3/2025',
+          type: 'Perda',
+          number: '3',
+          year: 2025,
+        },
+        pageStart: 12,
+        pageEnd: 13,
+        heading: 'Perda Surabaya 3/2025 › BAB IV › Pasal 18',
+        quote: 'Pasal 18\nKoefisien Dasar Bangunan maksimal sebesar 60%.',
+        score: 0.94,
+      },
+      {
+        passageId: 'doc-1:0',
+        document: {
+          id: 'doc-1',
+          title: 'Perda Surabaya 3/2025',
+          type: 'Perda',
+          number: '3',
+          year: 2025,
+        },
+        pageStart: 12,
+        pageEnd: 13,
+        heading: 'Perda Surabaya 3/2025 › BAB IV › Pasal 18',
+        quote: 'Pasal 18\nKoefisien Dasar Bangunan maksimal sebesar 60%.',
+        score: 0.91,
+      },
+    ]
+    const webResult = {
+      text: 'Web summary',
+      sources: [
+        {
+          title: 'JDIH Surabaya',
+          url: 'https://jdih.surabaya.go.id/perda-3-2025',
+          snippet: 'Ringkasan Perda 3/2025.',
+        },
+      ],
+    }
+    const run: RunChatAgent = async function* (options) {
+      received = options
+      yield {
+        type: 'tool_result',
+        turn: 1,
+        toolName: 'searchLibrary',
+        toolCallId: 'call_lib_1',
+        internalCallId: 'icall_lib_1',
+        args: JSON.stringify({ query: 'KDB maksimal' }),
+        result: JSON.stringify(libraryResult),
+        output: { type: 'json', value: libraryResult },
+      } as AgentEvent
+      yield {
+        type: 'tool_result',
+        turn: 1,
+        toolName: 'webSearch',
+        toolCallId: 'call_web_1',
+        internalCallId: 'icall_web_1',
+        args: JSON.stringify({ query: 'Perda 3/2025 Surabaya' }),
+        result: JSON.stringify(webResult),
+        output: { type: 'json', value: webResult },
+      } as AgentEvent
+      yield { type: 'text_delta', turn: 2, delta: 'KDB maksimal adalah 60%.' } as AgentEvent
+      yield {
+        type: 'response',
+        text: 'KDB maksimal adalah 60%.',
+        output: 'KDB maksimal adalah 60%.',
+        usage: {
+          inputTokens: 1,
+          outputTokens: 1,
+          totalTokens: 2,
+          cachedInputTokens: 0,
+          cacheCreationInputTokens: 0,
+        },
+      } as AgentEvent
+    }
+
+    const expectedSources = [
+      {
+        kind: 'library',
+        documentId: 'doc-1',
+        documentTitle: 'Perda Surabaya 3/2025',
+        pageStart: 12,
+        pageEnd: 13,
+        heading: 'Perda Surabaya 3/2025 › BAB IV › Pasal 18',
+        quote: 'Pasal 18\nKoefisien Dasar Bangunan maksimal sebesar 60%.',
+      },
+      {
+        kind: 'web',
+        title: 'JDIH Surabaya',
+        url: 'https://jdih.surabaya.go.id/perda-3-2025',
+        snippet: 'Ringkasan Perda 3/2025.',
+      },
+    ]
+
+    try {
+      const response = await post(run, analyst, {
+        message: 'Berapa KDB maksimal di Perda 3/2025?',
+        tools: { webSearch: true, librarySearch: true },
+      })
+      const events = parseEvents(await response.text())
+
+      assert.equal(response.status, 200)
+      assert.deepEqual(received!.tools, {
+        webSearch: true,
+        librarySearch: true,
+        libraryScope: { documentIds: [], mentionedDocuments: [] },
+      })
+
+      const sourcesEvent = events.find((event) => event.type === 'data' && event.name === 'sources')
+
+      assert.ok(sourcesEvent)
+      assert.deepEqual(sourcesEvent.data, expectedSources)
+
+      const [thread] = await threadsOf(analyst)
+      const saved = await messagesOf(thread.id)
+
+      assert.deepEqual(saved[1].sources, expectedSources)
+
+      const detailRes = await chatRequest(`/threads/${thread.id}`, analyst)
+      const detail = (await detailRes.json()) as {
+        messages: Array<{ role: string; sources: unknown }>
+      }
+
+      assert.equal(detailRes.status, 200)
+      assert.deepEqual(detail.messages[1].sources, expectedSources)
+    } finally {
+      await db.delete(schema.user).where(eq(schema.user.id, analyst))
+    }
+  })
+
+  it('completes cleanly without emitting sources when searchLibrary returns an unavailable error', async () => {
+    const analyst = randomUUID()
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'RagUnavailable', email: `${analyst}@test.plano` })
+    const unavailableResult = {
+      error: 'LIBRARY_SEARCH_UNAVAILABLE',
+      message: 'Library search is temporarily unavailable.',
+    }
+    const run: RunChatAgent = async function* () {
+      yield {
+        type: 'tool_result',
+        turn: 1,
+        toolName: 'searchLibrary',
+        toolCallId: 'call_lib_err',
+        internalCallId: 'icall_lib_err',
+        args: JSON.stringify({ query: 'KDB Surabaya' }),
+        result: JSON.stringify(unavailableResult),
+        output: { type: 'json', value: unavailableResult },
+      } as AgentEvent
+      yield {
+        type: 'text_delta',
+        turn: 2,
+        delta: 'Pencarian Library sedang tidak tersedia sementara.',
+      } as AgentEvent
+      yield {
+        type: 'response',
+        text: 'Pencarian Library sedang tidak tersedia sementara.',
+        output: 'Pencarian Library sedang tidak tersedia sementara.',
+        usage: {
+          inputTokens: 1,
+          outputTokens: 1,
+          totalTokens: 2,
+          cachedInputTokens: 0,
+          cacheCreationInputTokens: 0,
+        },
+      } as AgentEvent
+    }
+
+    try {
+      const response = await post(run, analyst, {
+        message: 'Cek KDB di Library',
+        tools: { webSearch: false, librarySearch: true },
+      })
+      const events = parseEvents(await response.text())
+
+      assert.equal(response.status, 200)
+      assert.equal(
+        events.some((event) => event.type === 'data' && event.name === 'sources'),
+        false,
+      )
+      assert.equal(events.at(-1)?.type, 'run_end')
+
+      const [thread] = await threadsOf(analyst)
+      const saved = await messagesOf(thread.id)
+
+      assert.equal(saved[1].content, 'Pencarian Library sedang tidak tersedia sementara.')
+      assert.equal(saved[1].sources, null)
+    } finally {
+      await db.delete(schema.user).where(eq(schema.user.id, analyst))
+    }
+  })
+
+  it('reloads legacy web-only chat_message.sources rows without a kind discriminator', async () => {
+    const analyst = randomUUID()
+    const threadId = randomUUID()
+    const legacySources = [
+      {
+        title: 'Legacy Web Source',
+        url: 'https://jdih.surabaya.go.id/legacy',
+        snippet: 'Old persisted format without kind.',
+      },
+    ]
+
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'LegacySources', email: `${analyst}@test.plano` })
+
+    try {
+      await db.insert(schema.chatThread).values({
+        id: threadId,
+        analystId: analyst,
+        title: 'Legacy Thread',
+      })
+      await db.insert(schema.chatMessage).values([
+        {
+          id: randomUUID(),
+          threadId,
+          role: 'user',
+          content: 'Pertanyaan lama',
+        },
+        {
+          id: randomUUID(),
+          threadId,
+          role: 'assistant',
+          content: 'Jawaban lama',
+          sources: legacySources,
+        },
+      ])
+
+      const detailRes = await chatRequest(`/threads/${threadId}`, analyst)
+      const detail = (await detailRes.json()) as {
+        messages: Array<{ role: string; sources: unknown }>
+      }
+
+      assert.equal(detailRes.status, 200)
+      assert.deepEqual(detail.messages[1].sources, legacySources)
     } finally {
       await db.delete(schema.user).where(eq(schema.user.id, analyst))
     }
