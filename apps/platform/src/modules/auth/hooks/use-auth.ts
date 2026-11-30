@@ -12,7 +12,8 @@ export type AuthContextValue = {
   session: AuthSession['session'] | null
   signIn: (input: { email: string; password: string }) => Promise<AuthResult>
   signUp: (input: { name: string; email: string; password: string }) => Promise<AuthResult>
-  signOut: () => Promise<void>
+  signOut: () => Promise<AuthResult>
+  clearSession: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

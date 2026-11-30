@@ -3,6 +3,7 @@ import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { useSessionExpiry } from './lib/session-expiry'
 import { AuthProvider } from './modules/auth/components/auth-provider'
 import { useAuth } from './modules/auth/hooks/use-auth'
 import { routeTree } from './routeTree.gen'
@@ -27,6 +28,8 @@ function App() {
   if (!sessionResolved && !auth.isLoading) {
     setSessionResolved(true)
   }
+
+  useSessionExpiry(auth, router)
 
   if (!sessionResolved) {
     return (

@@ -3,8 +3,11 @@ import { authClient } from '../client'
 import { AuthContext } from '../hooks/use-auth'
 import type { AuthContextValue } from '../hooks/use-auth'
 
+const SIGN_OUT_UNREACHABLE = 'Unable to reach the server to sign out'
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { data, isPending, refetch } = authClient.useSession()
+  const [clearedSessionId, setClearedSessionId] = useState<string | null>(null)
   const commitWaiters = useRef<Array<() => void>>([])
   const [commitCount, setCommitCount] = useState(0)
 
@@ -14,13 +17,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     waiters.forEach((resolve) => resolve())
   }, [commitCount])
 
+  const flushCommit = useCallback(
+    () =>
+      new Promise<void>((resolve) => {
+        commitWaiters.current.push(resolve)
+        setCommitCount((count) => count + 1)
+      }),
+    [],
+  )
+
   const syncSession = useCallback(async () => {
     await refetch()
-    await new Promise<void>((resolve) => {
-      commitWaiters.current.push(resolve)
-      setCommitCount((count) => count + 1)
-    })
-  }, [refetch])
+    await flushCommit()
+  }, [refetch, flushCommit])
+
+  const currentSessionId = data?.session.id ?? null
+
+  const clearSession = useCallback(async () => {
+    setClearedSessionId(currentSessionId)
+    await flushCommit()
+  }, [currentSessionId, flushCommit])
 
   const signIn = useCallback<AuthContextValue['signIn']>(
     async (input) => {
@@ -33,6 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { error: error.message ?? 'Unable to sign in' }
       }
 
+      setClearedSessionId(null)
       await syncSession()
       return {}
     },
@@ -50,28 +67,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { error: error.message ?? 'Unable to create account' }
       }
 
+      setClearedSessionId(null)
       await syncSession()
       return {}
     },
     [syncSession],
   )
 
-  const signOut = useCallback(async () => {
-    await authClient.signOut({ fetchOptions: { disableSignal: true } })
-    await syncSession()
-  }, [syncSession])
+  const signOut = useCallback<AuthContextValue['signOut']>(async () => {
+    let serverError: string | undefined
+
+    try {
+      const { error } = await authClient.signOut({ fetchOptions: { disableSignal: true } })
+
+      if (error) {
+        serverError = error.message ?? SIGN_OUT_UNREACHABLE
+      }
+    } catch {
+      serverError = SIGN_OUT_UNREACHABLE
+    }
+
+    setClearedSessionId(currentSessionId)
+
+    try {
+      await refetch()
+    } catch {
+      serverError ??= SIGN_OUT_UNREACHABLE
+    }
+
+    await flushCommit()
+
+    if (serverError) {
+      return { error: serverError }
+    }
+
+    return {}
+  }, [currentSessionId, refetch, flushCommit])
+
+  const activeSession = data && data.session.id !== clearedSessionId ? data : null
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      isAuthenticated: data !== null,
+      isAuthenticated: activeSession !== null,
       isLoading: isPending,
-      user: data?.user ?? null,
-      session: data?.session ?? null,
+      user: activeSession?.user ?? null,
+      session: activeSession?.session ?? null,
       signIn,
       signUp,
       signOut,
+      clearSession,
     }),
-    [data, isPending, signIn, signUp, signOut],
+    [activeSession, isPending, signIn, signUp, signOut, clearSession],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

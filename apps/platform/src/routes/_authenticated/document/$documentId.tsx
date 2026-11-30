@@ -16,6 +16,14 @@ import {
   type OpenedDocument,
 } from '../../../modules/documents/hooks/use-document-draft'
 import { useWorkspaceHeader } from '../../../modules/documents/hooks/use-workspace-header'
+import { createWorkspaceErrorComponent } from '../../-error-view'
+
+const DocumentLoadError = createWorkspaceErrorComponent({
+  headerTitle: 'Couldn’t load document',
+  title: 'Couldn’t load this document',
+  description:
+    'We couldn’t open this document right now. You can retry, open a blank document, or sign out.',
+})
 
 export const Route = createFileRoute('/_authenticated/document/$documentId')({
   loader: async ({ params }): Promise<OpenedDocument> => {
@@ -35,6 +43,7 @@ export const Route = createFileRoute('/_authenticated/document/$documentId')({
   },
   gcTime: 0,
   component: OpenDocument,
+  errorComponent: DocumentLoadError,
   notFoundComponent: DocumentNotFound,
 })
 

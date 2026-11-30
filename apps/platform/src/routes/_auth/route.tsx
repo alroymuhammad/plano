@@ -1,4 +1,5 @@
 import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
+import { parseAuthNotice, type AuthNotice } from '../../modules/auth/notices'
 
 function safeRedirectTarget(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.startsWith('/')) {
@@ -15,8 +16,11 @@ function safeRedirectTarget(value: unknown): string | undefined {
 }
 
 export const Route = createFileRoute('/_auth')({
-  validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { redirect?: string; notice?: AuthNotice } => ({
     redirect: safeRedirectTarget(search.redirect),
+    notice: parseAuthNotice(search.notice),
   }),
   beforeLoad: ({ context, search }) => {
     if (!context.auth.isAuthenticated) {

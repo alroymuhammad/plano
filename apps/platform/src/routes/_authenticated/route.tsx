@@ -17,7 +17,6 @@ import {
   redirect,
   useNavigate,
   useParams,
-  useRouter,
 } from '@tanstack/react-router'
 import {
   ChevronRight,
@@ -31,6 +30,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
+import { useSignOut } from '../../modules/auth/hooks/use-sign-out'
 import {
   DocumentsPanel,
   startNewDocument,
@@ -86,7 +86,7 @@ const saveStatusLabels: Record<SaveStatus, string> = {
 
 function AuthenticatedLayout() {
   const auth = useAuth()
-  const router = useRouter()
+  const handleSignOut = useSignOut()
   const navigate = useNavigate()
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
@@ -105,11 +105,6 @@ function AuthenticatedLayout() {
     if (id === documentId) {
       await navigate({ to: '/document', replace: true })
     }
-  }
-
-  async function handleSignOut() {
-    await auth.signOut()
-    await router.invalidate()
   }
 
   const email = auth.user?.email ?? ''
