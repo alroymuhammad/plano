@@ -4,6 +4,7 @@ import { createChatTools, findDocuments, runAgent } from '@plano/agents'
 import { createMemoryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
 import { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import { auth, db } from './auth'
 import { createChatRouter } from './modules/chat/router'
@@ -14,6 +15,20 @@ const { observability, pipelineObservability } = createLens()
 const getSession = (headers: Headers) => auth.api.getSession({ headers })
 
 const app = new Hono()
+
+app.onError((error, c) => {
+  if (error instanceof HTTPException) {
+    if (error.res) {
+      return error.getResponse()
+    }
+
+    return c.json({ error: error.message || 'Request failed' }, error.status)
+  }
+
+  console.error(`[api] ${c.req.method} ${c.req.path}`, error)
+
+  return c.json({ error: 'Internal server error' }, 500)
+})
 
 app.get('/', (c) => c.text('ok'))
 
