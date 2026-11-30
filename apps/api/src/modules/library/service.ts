@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { access, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import type { LibraryStore } from '@plano/db'
+import { createLibraryStore, type Db, type LibraryStore } from '@plano/db'
 import {
   DELETE_INTERRUPTED_ERROR,
   FAILED_INGEST_ERROR,
@@ -19,26 +19,22 @@ const PDF_MAGIC = Buffer.from('%PDF-')
 const DEFAULT_TYPE = 'Dokumen'
 const DEFAULT_AREA = 'Kota Surabaya'
 
-export type IngestLibraryDocument = (documentId: string, signal: AbortSignal) => Promise<unknown>
+export type IngestLibraryDocument = (
+  documentId: string,
+  library: LibraryStore,
+  signal: AbortSignal,
+) => Promise<unknown>
 
 export type DeleteLibraryPassages = (passageIds: string[]) => Promise<void>
 
 export type UpdateLibraryDocumentTitle = (documentId: string, title: string) => Promise<void>
 
-export type IngestionRunner = {
+type IngestionRunner = {
   enqueue: (documentId: string) => void
   cancel: (documentId: string) => Promise<void>
 }
 
-export type LibraryDeps = {
-  library: LibraryStore
-  storageDir: string
-  runner: IngestionRunner
-  deletePassages: DeleteLibraryPassages
-  updateDocumentTitle: UpdateLibraryDocumentTitle
-}
-
-export function createIngestionRunner({
+function createIngestionRunner({
   library,
   ingest,
   concurrency = INGESTION_CONCURRENCY,
@@ -52,7 +48,7 @@ export function createIngestionRunner({
 
   async function run(documentId: string, controller: AbortController) {
     try {
-      await ingest(documentId, controller.signal)
+      await ingest(documentId, library, controller.signal)
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error(`[library] ingestion failed for ${documentId}`, error)
@@ -104,14 +100,6 @@ export function createIngestionRunner({
   }
 }
 
-export function listLibrary(library: LibraryStore, analystId: string): Promise<LibraryDocument[]> {
-  return library.listDocuments(analystId)
-}
-
-export function recoverInterruptedIngestions(library: LibraryStore) {
-  return library.failInterruptedIngestions(INTERRUPTED_INGEST_ERROR)
-}
-
 function titleFromFileName(fileName: string) {
   const title = fileName
     .replace(/\.pdf$/i, '')
@@ -151,217 +139,235 @@ function withoutStorage(document: LibraryDocument & { indexedAt?: unknown; stora
   return rest
 }
 
-async function reingestFailed(
-  { library, runner }: Pick<LibraryDeps, 'library' | 'runner'>,
-  analystId: string,
-  existing: { id: string; storageUri: string },
-  bytes: Buffer,
-): Promise<{ outcome: 'queued' | 'duplicate'; document: LibraryDocument } | null> {
-  await writeFile(fileURLToPath(existing.storageUri), bytes)
-  const claimed = await library.claimFailedForIngest(existing.id)
+export function createLibraryService({
+  db,
+  storageDir,
+  ingest,
+  deletePassages,
+  updateDocumentTitle,
+}: {
+  db: Db
+  storageDir: string
+  ingest: IngestLibraryDocument
+  deletePassages: DeleteLibraryPassages
+  updateDocumentTitle: UpdateLibraryDocumentTitle
+}) {
+  const library = createLibraryStore(db)
+  const runner = createIngestionRunner({ library, ingest })
 
-  if (claimed) {
-    runner.enqueue(existing.id)
+  async function reingestFailed(
+    analystId: string,
+    existing: { id: string; storageUri: string },
+    bytes: Buffer,
+  ): Promise<{ outcome: 'queued' | 'duplicate'; document: LibraryDocument } | null> {
+    await writeFile(fileURLToPath(existing.storageUri), bytes)
+    const claimed = await library.claimFailedForIngest(existing.id)
 
-    return { outcome: 'queued', document: claimed }
+    if (claimed) {
+      runner.enqueue(existing.id)
+
+      return { outcome: 'queued', document: claimed }
+    }
+
+    const current = await library.findDocumentForAnalyst(analystId, existing.id)
+
+    return current ? { outcome: 'duplicate', document: withoutStorage(current) } : null
   }
 
-  const current = await library.findDocumentForAnalyst(analystId, existing.id)
+  async function upload(analystId: string, files: File[]): Promise<UploadResult[]> {
+    const results: UploadResult[] = []
 
-  return current ? { outcome: 'duplicate', document: withoutStorage(current) } : null
-}
+    await mkdir(storageDir, { recursive: true })
 
-export async function uploadToLibrary(
-  { library, storageDir, runner }: LibraryDeps,
-  analystId: string,
-  files: File[],
-): Promise<UploadResult[]> {
-  const results: UploadResult[] = []
+    for (const file of files) {
+      const fileName = file.name
+      const rejection = rejectionFor(file)
 
-  await mkdir(storageDir, { recursive: true })
-
-  for (const file of files) {
-    const fileName = file.name
-    const rejection = rejectionFor(file)
-
-    if (rejection) {
-      results.push({ fileName, outcome: 'rejected', error: rejection })
-      continue
-    }
-
-    const bytes = Buffer.from(await file.arrayBuffer())
-
-    if (!hasPdfMagic(bytes)) {
-      results.push({ fileName, outcome: 'rejected', error: 'This file isn’t a valid PDF' })
-      continue
-    }
-
-    const fileHash = createHash('sha256').update(bytes).digest('hex')
-    const existing = await library.findDocumentByHash(analystId, fileHash)
-
-    if (existing && existing.ingestStatus !== 'failed') {
-      results.push({ fileName, outcome: 'duplicate', document: withoutStorage(existing) })
-      continue
-    }
-
-    if (existing) {
-      const result = await reingestFailed({ library, runner }, analystId, existing, bytes)
-
-      if (result) {
-        results.push({ fileName, ...result })
+      if (rejection) {
+        results.push({ fileName, outcome: 'rejected', error: rejection })
         continue
+      }
+
+      const bytes = Buffer.from(await file.arrayBuffer())
+
+      if (!hasPdfMagic(bytes)) {
+        results.push({ fileName, outcome: 'rejected', error: 'This file isn’t a valid PDF' })
+        continue
+      }
+
+      const fileHash = createHash('sha256').update(bytes).digest('hex')
+      const existing = await library.findDocumentByHash(analystId, fileHash)
+
+      if (existing && existing.ingestStatus !== 'failed') {
+        results.push({ fileName, outcome: 'duplicate', document: withoutStorage(existing) })
+        continue
+      }
+
+      if (existing) {
+        const result = await reingestFailed(analystId, existing, bytes)
+
+        if (result) {
+          results.push({ fileName, ...result })
+          continue
+        }
+      }
+
+      const id = randomUUID()
+      const storedPath = join(storageDir, `${id}.pdf`)
+      await writeFile(storedPath, bytes)
+
+      const inserted = await library
+        .insertDocumentWithinQuota(
+          {
+            id,
+            analystId,
+            title: titleFromFileName(fileName),
+            type: DEFAULT_TYPE,
+            area: DEFAULT_AREA,
+            confirmed: true,
+            fileHash,
+            storageUri: pathToFileURL(storedPath).href,
+            pageCount: 0,
+            ingestStatus: 'ingesting',
+          },
+          MAX_LIBRARY_DOCUMENTS,
+        )
+        .catch(async (error: unknown) => {
+          await rm(storedPath, { force: true })
+          throw error
+        })
+
+      if (inserted.status === 'inserted') {
+        runner.enqueue(id)
+        results.push({ fileName, outcome: 'queued', document: inserted.document })
+        continue
+      }
+
+      await rm(storedPath, { force: true })
+
+      if (inserted.status === 'duplicate') {
+        results.push({ fileName, outcome: 'duplicate', document: inserted.document })
+        continue
+      }
+
+      results.push({
+        fileName,
+        outcome: 'rejected',
+        error: `Your Library is full (${MAX_LIBRARY_DOCUMENTS} documents). Delete one to upload more.`,
+      })
+    }
+
+    return results
+  }
+
+  async function rename(
+    analystId: string,
+    documentId: string,
+    title: string,
+  ): Promise<
+    | { status: 'not_found' }
+    | { status: 'vector_update_failed' }
+    | { status: 'renamed'; document: LibraryDocument }
+  > {
+    const existing = await library.findDocumentForAnalyst(analystId, documentId)
+
+    if (!existing) {
+      return { status: 'not_found' }
+    }
+
+    const passageIds = await library.findPassageIds(documentId)
+
+    if (passageIds.length > 0) {
+      try {
+        await updateDocumentTitle(documentId, title)
+      } catch (error) {
+        console.error(`[library] vector title update failed for ${documentId}`, error)
+
+        return { status: 'vector_update_failed' }
       }
     }
 
-    const id = randomUUID()
-    const storedPath = join(storageDir, `${id}.pdf`)
-    await writeFile(storedPath, bytes)
+    const document = await library.renameDocument(analystId, documentId, title)
 
-    const inserted = await library
-      .insertDocumentWithinQuota(
-        {
-          id,
-          analystId,
-          title: titleFromFileName(fileName),
-          type: DEFAULT_TYPE,
-          area: DEFAULT_AREA,
-          confirmed: true,
-          fileHash,
-          storageUri: pathToFileURL(storedPath).href,
-          pageCount: 0,
-          ingestStatus: 'ingesting',
-        },
-        MAX_LIBRARY_DOCUMENTS,
-      )
-      .catch(async (error: unknown) => {
-        await rm(storedPath, { force: true })
-        throw error
-      })
+    return document ? { status: 'renamed', document } : { status: 'not_found' }
+  }
 
-    if (inserted.status === 'inserted') {
-      runner.enqueue(id)
-      results.push({ fileName, outcome: 'queued', document: inserted.document })
-      continue
+  async function retry(
+    analystId: string,
+    documentId: string,
+  ): Promise<
+    | { status: 'not_found' }
+    | { status: 'conflict' }
+    | { status: 'missing_file' }
+    | { status: 'queued'; document: LibraryDocument }
+  > {
+    const existing = await library.findDocumentForAnalyst(analystId, documentId)
+
+    if (!existing) {
+      return { status: 'not_found' }
     }
 
-    await rm(storedPath, { force: true })
-
-    if (inserted.status === 'duplicate') {
-      results.push({ fileName, outcome: 'duplicate', document: inserted.document })
-      continue
+    if (existing.ingestStatus !== 'failed') {
+      return { status: 'conflict' }
     }
 
-    results.push({
-      fileName,
-      outcome: 'rejected',
-      error: `Your Library is full (${MAX_LIBRARY_DOCUMENTS} documents). Delete one to upload more.`,
-    })
-  }
+    const fileExists = await access(fileURLToPath(existing.storageUri)).then(
+      () => true,
+      () => false,
+    )
 
-  return results
-}
-
-export async function renameLibraryDocument(
-  { library, updateDocumentTitle }: Pick<LibraryDeps, 'library' | 'updateDocumentTitle'>,
-  analystId: string,
-  documentId: string,
-  title: string,
-): Promise<
-  | { status: 'not_found' }
-  | { status: 'vector_update_failed' }
-  | { status: 'renamed'; document: LibraryDocument }
-> {
-  const existing = await library.findDocumentForAnalyst(analystId, documentId)
-
-  if (!existing) {
-    return { status: 'not_found' }
-  }
-
-  const passageIds = await library.findPassageIds(documentId)
-
-  if (passageIds.length > 0) {
-    try {
-      await updateDocumentTitle(documentId, title)
-    } catch (error) {
-      console.error(`[library] vector title update failed for ${documentId}`, error)
-
-      return { status: 'vector_update_failed' }
+    if (!fileExists) {
+      return { status: 'missing_file' }
     }
-  }
 
-  const document = await library.renameDocument(analystId, documentId, title)
+    const document = await library.claimFailedForIngest(documentId)
 
-  return document ? { status: 'renamed', document } : { status: 'not_found' }
-}
-
-export async function retryLibraryDocument(
-  { library, runner }: Pick<LibraryDeps, 'library' | 'runner'>,
-  analystId: string,
-  documentId: string,
-): Promise<
-  | { status: 'not_found' }
-  | { status: 'conflict' }
-  | { status: 'missing_file' }
-  | { status: 'queued'; document: LibraryDocument }
-> {
-  const existing = await library.findDocumentForAnalyst(analystId, documentId)
-
-  if (!existing) {
-    return { status: 'not_found' }
-  }
-
-  if (existing.ingestStatus !== 'failed') {
-    return { status: 'conflict' }
-  }
-
-  const fileExists = await access(fileURLToPath(existing.storageUri)).then(
-    () => true,
-    () => false,
-  )
-
-  if (!fileExists) {
-    return { status: 'missing_file' }
-  }
-
-  const document = await library.claimFailedForIngest(documentId)
-
-  if (!document) {
-    return { status: 'conflict' }
-  }
-
-  runner.enqueue(documentId)
-
-  return { status: 'queued', document }
-}
-
-export async function deleteLibraryDocument(
-  { library, runner, deletePassages }: Pick<LibraryDeps, 'library' | 'runner' | 'deletePassages'>,
-  analystId: string,
-  documentId: string,
-): Promise<{ status: 'not_found' | 'vector_delete_failed' | 'deleted' }> {
-  const existing = await library.findDocumentForAnalyst(analystId, documentId)
-
-  if (!existing) {
-    return { status: 'not_found' }
-  }
-
-  await runner.cancel(documentId)
-
-  const passageIds = await library.findPassageIds(documentId)
-
-  if (passageIds.length > 0) {
-    try {
-      await deletePassages(passageIds)
-    } catch (error) {
-      console.error(`[library] vector deletion failed for ${documentId}`, error)
-      await library.markFailed(documentId, DELETE_INTERRUPTED_ERROR)
-
-      return { status: 'vector_delete_failed' }
+    if (!document) {
+      return { status: 'conflict' }
     }
+
+    runner.enqueue(documentId)
+
+    return { status: 'queued', document }
   }
 
-  await library.deleteDocument(documentId)
-  await rm(fileURLToPath(existing.storageUri), { force: true }).catch(() => {})
+  async function remove(
+    analystId: string,
+    documentId: string,
+  ): Promise<{ status: 'not_found' | 'vector_delete_failed' | 'deleted' }> {
+    const existing = await library.findDocumentForAnalyst(analystId, documentId)
 
-  return { status: 'deleted' }
+    if (!existing) {
+      return { status: 'not_found' }
+    }
+
+    await runner.cancel(documentId)
+
+    const passageIds = await library.findPassageIds(documentId)
+
+    if (passageIds.length > 0) {
+      try {
+        await deletePassages(passageIds)
+      } catch (error) {
+        console.error(`[library] vector deletion failed for ${documentId}`, error)
+        await library.markFailed(documentId, DELETE_INTERRUPTED_ERROR)
+
+        return { status: 'vector_delete_failed' }
+      }
+    }
+
+    await library.deleteDocument(documentId)
+    await rm(fileURLToPath(existing.storageUri), { force: true }).catch(() => {})
+
+    return { status: 'deleted' }
+  }
+
+  return {
+    list: (analystId: string): Promise<LibraryDocument[]> => library.listDocuments(analystId),
+    upload,
+    rename,
+    retry,
+    remove,
+    recoverInterrupted: () => library.failInterruptedIngestions(INTERRUPTED_INGEST_ERROR),
+  }
 }

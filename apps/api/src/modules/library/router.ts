@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { createLibraryStore, type Db } from '@plano/db'
+import type { Db } from '@plano/db'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
@@ -11,13 +11,9 @@ import {
   uploadInput,
 } from './schema'
 import {
-  deleteLibraryDocument,
-  listLibrary,
-  renameLibraryDocument,
-  retryLibraryDocument,
-  uploadToLibrary,
+  createLibraryService,
   type DeleteLibraryPassages,
-  type IngestionRunner,
+  type IngestLibraryDocument,
   type UpdateLibraryDocumentTitle,
 } from './service'
 
@@ -25,25 +21,30 @@ export type GetSession = (headers: Headers) => Promise<{ user: { id: string } } 
 
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 
-export function createLibraryRouter({
+export function createLibraryModule({
   db,
   getSession,
   storageDir,
-  runner,
+  ingest,
   deletePassages,
   updateDocumentTitle,
 }: {
   db: Db
   getSession: GetSession
   storageDir: string
-  runner: IngestionRunner
+  ingest: IngestLibraryDocument
   deletePassages: DeleteLibraryPassages
   updateDocumentTitle: UpdateLibraryDocumentTitle
 }) {
-  const library = createLibraryStore(db)
-  const deps = { library, storageDir, runner, deletePassages, updateDocumentTitle }
+  const service = createLibraryService({
+    db,
+    storageDir,
+    ingest,
+    deletePassages,
+    updateDocumentTitle,
+  })
 
-  return new Hono<{ Variables: { analystId: string } }>()
+  const router = new Hono<{ Variables: { analystId: string } }>()
     .use(async (c, next) => {
       const session = await getSession(c.req.raw.headers)
 
@@ -54,7 +55,7 @@ export function createLibraryRouter({
       c.set('analystId', session.user.id)
       await next()
     })
-    .get('/', async (c) => c.json({ documents: await listLibrary(library, c.var.analystId) }))
+    .get('/', async (c) => c.json({ documents: await service.list(c.var.analystId) }))
     .post(
       '/upload',
       bodyLimit({
@@ -72,7 +73,7 @@ export function createLibraryRouter({
       }),
       async (c) => {
         const { files } = c.req.valid('form')
-        const results = await uploadToLibrary(deps, c.var.analystId, files)
+        const results = await service.upload(c.var.analystId, files)
 
         return c.json({ results }, 202)
       },
@@ -90,7 +91,7 @@ export function createLibraryRouter({
       async (c) => {
         const { id } = c.req.valid('param')
         const { title } = c.req.valid('json')
-        const result = await renameLibraryDocument(deps, c.var.analystId, id, title)
+        const result = await service.rename(c.var.analystId, id, title)
 
         if (result.status === 'not_found') {
           throw new HTTPException(404, { message: 'Library Document not found' })
@@ -105,7 +106,7 @@ export function createLibraryRouter({
     )
     .post('/:id/retry', zValidator('param', libraryDocumentIdParam), async (c) => {
       const { id } = c.req.valid('param')
-      const result = await retryLibraryDocument(deps, c.var.analystId, id)
+      const result = await service.retry(c.var.analystId, id)
 
       if (result.status === 'not_found') {
         throw new HTTPException(404, { message: 'Library Document not found' })
@@ -123,7 +124,7 @@ export function createLibraryRouter({
     })
     .delete('/:id', zValidator('param', libraryDocumentIdParam), async (c) => {
       const { id } = c.req.valid('param')
-      const result = await deleteLibraryDocument(deps, c.var.analystId, id)
+      const result = await service.remove(c.var.analystId, id)
 
       if (result.status === 'not_found') {
         throw new HTTPException(404, { message: 'Library Document not found' })
@@ -135,4 +136,9 @@ export function createLibraryRouter({
 
       return c.json({ deleted: true, id })
     })
+
+  return {
+    router,
+    recoverInterrupted: service.recoverInterrupted,
+  }
 }

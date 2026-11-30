@@ -6,11 +6,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, before, describe, it } from 'node:test'
+import {
+  deleteLibraryPassages,
+  ingestLibraryDocument,
+  updateLibraryDocumentTitle,
+  type IngestLibraryDocumentOptions,
+} from '@plano/agents'
 import { createDb, createLibraryStore, schema } from '@plano/db'
 import { eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { createLibraryRouter } from './router'
-import { createIngestionRunner, recoverInterruptedIngestions } from './service'
+import { createLibraryModule } from './router'
 
 type LibraryDocumentBody = {
   id: string
@@ -43,38 +48,9 @@ describe('library router', () => {
   const updatedTitleCalls: { documentId: string; title: string }[] = []
   let onDeletePassages: ((passageIds: string[]) => Promise<void>) | null = null
   let onUpdateTitle: ((documentId: string, title: string) => Promise<void>) | null = null
-  const runner = createIngestionRunner({
-    library,
-    ingest: (documentId, signal) =>
-      new Promise<void>((resolve, reject) => {
-        const onAbort = () => {
-          jobs.delete(documentId)
-          reject(new DOMException('Aborted (test)', 'AbortError'))
-        }
-
-        if (signal.aborted) {
-          onAbort()
-
-          return
-        }
-
-        signal.addEventListener('abort', onAbort, { once: true })
-        jobs.set(documentId, {
-          signal,
-          finish: async () => {
-            signal.removeEventListener('abort', onAbort)
-            await library.markIndexed(documentId)
-            resolve()
-          },
-          fail: () => {
-            signal.removeEventListener('abort', onAbort)
-            reject(new Error('Ingest failed (test)'))
-          },
-        })
-      }),
-  })
   let storageDir: string
   let app: Hono
+  let recoverInterrupted: () => Promise<number>
 
   async function finishJob(documentId: string) {
     await waitFor(() => jobs.has(documentId))
@@ -193,37 +169,62 @@ describe('library router', () => {
 
   before(async () => {
     storageDir = await mkdtemp(join(tmpdir(), 'plano-library-router-'))
-    app = new Hono().route(
-      '/library',
-      createLibraryRouter({
-        db,
-        storageDir,
-        runner,
-        deletePassages: async (passageIds) => {
-          deletedPassageCalls.push(passageIds)
-
-          if (onDeletePassages) {
-            await onDeletePassages(passageIds)
-          }
-        },
-        updateDocumentTitle: async (documentId, title) => {
-          updatedTitleCalls.push({ documentId, title })
-
-          if (onUpdateTitle) {
-            await onUpdateTitle(documentId, title)
-          }
-        },
-        getSession: async (headers) => {
-          const analystId = headers.get('x-test-analyst')
-
-          if (!analystId) {
-            return null
+    const libraryModule = createLibraryModule({
+      db,
+      storageDir,
+      ingest: (documentId, store, signal) =>
+        new Promise<void>((resolve, reject) => {
+          const onAbort = () => {
+            jobs.delete(documentId)
+            reject(new DOMException('Aborted (test)', 'AbortError'))
           }
 
-          return { user: { id: analystId } }
-        },
-      }),
-    )
+          if (signal.aborted) {
+            onAbort()
+
+            return
+          }
+
+          signal.addEventListener('abort', onAbort, { once: true })
+          jobs.set(documentId, {
+            signal,
+            finish: async () => {
+              signal.removeEventListener('abort', onAbort)
+              await store.markIndexed(documentId)
+              resolve()
+            },
+            fail: () => {
+              signal.removeEventListener('abort', onAbort)
+              reject(new Error('Ingest failed (test)'))
+            },
+          })
+        }),
+      deletePassages: async (passageIds) => {
+        deletedPassageCalls.push(passageIds)
+
+        if (onDeletePassages) {
+          await onDeletePassages(passageIds)
+        }
+      },
+      updateDocumentTitle: async (documentId, title) => {
+        updatedTitleCalls.push({ documentId, title })
+
+        if (onUpdateTitle) {
+          await onUpdateTitle(documentId, title)
+        }
+      },
+      getSession: async (headers) => {
+        const analystId = headers.get('x-test-analyst')
+
+        if (!analystId) {
+          return null
+        }
+
+        return { user: { id: analystId } }
+      },
+    })
+    recoverInterrupted = libraryModule.recoverInterrupted
+    app = new Hono().route('/library', libraryModule.router)
     await db
       .insert(schema.user)
       .values(analysts.map((id) => ({ id, name: `Analyst ${id}`, email: `${id}@test.plano` })))
@@ -477,7 +478,7 @@ describe('library router', () => {
     })
     const readyBefore = (await list(analystB)).filter((item) => item.ingestStatus === 'ready')
 
-    assert.ok((await recoverInterruptedIngestions(library)) >= 1)
+    assert.ok((await recoverInterrupted()) >= 1)
 
     const documents = await list(analystB)
     const stuck = documents.find((document) => document.id === stuckId)
@@ -716,5 +717,179 @@ describe('library router', () => {
     const item = (await list(analystA)).find((doc) => doc.id === id)
     assert.equal(item?.ingestStatus, 'failed')
     assert.match(item?.ingestError ?? '', /Delete didn’t finish/)
+  })
+})
+
+function buildTextPdf(pages: string[][]): Buffer {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + 2 * i} 0 R`).join(' ')}] /Count ${pages.length} >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]
+
+  pages.forEach((lines, i) => {
+    const text = lines.map((line) => `(${line.replace(/[\\()]/g, '\\$&')}) Tj T*`).join('\n')
+    const content = `BT /F1 12 Tf 56 780 Td 14 TL\n${text}\nET`
+
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + 2 * i} 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    )
+  })
+
+  let raw = '%PDF-1.4\n'
+  const offsets = objects.map((body, i) => {
+    const offset = raw.length
+    raw += `${i + 1} 0 obj\n${body}\nendobj\n`
+
+    return offset
+  })
+  const xrefAt = raw.length
+
+  raw += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  raw += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')
+  raw += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`
+
+  return Buffer.from(raw, 'latin1')
+}
+
+describe('library module end-to-end with ingestLibraryDocument', () => {
+  const db = createDb(process.env.DATABASE_URL!)
+  const library = createLibraryStore(db)
+  const analystId = randomUUID()
+  const collectionName = `plano-test-api-library-${randomUUID()}`
+  const ocrDataDir = fileURLToPath(new URL('../../../data/tessdata', import.meta.url))
+  let storageDir: string
+  let app: Hono
+  let failDeletePassages = false
+  let embeddingStartedResolve: (() => void) | null = null
+  let embeddingAbortObserved = false
+
+  const embeddingModel: NonNullable<IngestLibraryDocumentOptions['embeddingModel']> = {
+    provider: 'fake',
+    modelId: 'fake-1536',
+    dimensions: 1536,
+    maxBatchSize: 100,
+    async embedTexts(texts, options) {
+      embeddingStartedResolve?.()
+
+      await new Promise<void>((_resolve, reject) => {
+        const onAbort = () => {
+          embeddingAbortObserved = true
+          reject(new DOMException('Embedding aborted (test)', 'AbortError'))
+        }
+
+        if (options?.abortSignal?.aborted) {
+          onAbort()
+
+          return
+        }
+
+        options?.abortSignal?.addEventListener('abort', onAbort, { once: true })
+      })
+
+      return texts.map((document) => ({
+        document,
+        vector: Array.from({ length: 1536 }, () => 0.1),
+      }))
+    },
+  }
+
+  before(async () => {
+    storageDir = await mkdtemp(join(tmpdir(), 'plano-library-e2e-'))
+    const libraryModule = createLibraryModule({
+      db,
+      storageDir,
+      ingest: (documentId, store, signal) =>
+        ingestLibraryDocument(documentId, {
+          library: store,
+          ocrDataDir,
+          collectionName,
+          signal,
+          embeddingModel,
+          enricher: async (passages) =>
+            passages.map((passage) => ({
+              index: passage.index,
+              topics: ['substansi_teknis'],
+              tags: ['kdb'],
+            })),
+        }),
+      deletePassages: async (passageIds) => {
+        if (failDeletePassages) {
+          throw new Error('Qdrant 503 (test)')
+        }
+
+        await deleteLibraryPassages(passageIds, { collectionName })
+      },
+      updateDocumentTitle: (documentId, title) =>
+        updateLibraryDocumentTitle(documentId, title, { collectionName }),
+      getSession: async (headers) => {
+        const id = headers.get('x-test-analyst')
+
+        return id ? { user: { id } } : null
+      },
+    })
+    app = new Hono().route('/library', libraryModule.router)
+    await db
+      .insert(schema.user)
+      .values({ id: analystId, name: `Analyst ${analystId}`, email: `${analystId}@test.plano` })
+  })
+
+  after(async () => {
+    await db.delete(schema.document).where(eq(schema.document.analystId, analystId))
+    await db.delete(schema.user).where(eq(schema.user.id, analystId))
+    await db.$client.end()
+    await rm(storageDir, { recursive: true, force: true })
+    const qdrantUrl = process.env.QDRANT_URL || 'http://localhost:6333'
+    const headers: Record<string, string> = {}
+
+    if (process.env.QDRANT_API_KEY) headers['api-key'] = process.env.QDRANT_API_KEY
+
+    await fetch(`${qdrantUrl}/collections/${collectionName}`, { method: 'DELETE', headers }).catch(
+      () => {},
+    )
+  })
+
+  it('aborts real ingestLibraryDocument mid-embed, rolls back on Qdrant 503, and succeeds on retry delete', async () => {
+    const embeddingStarted = new Promise<void>((resolve) => {
+      embeddingStartedResolve = resolve
+    })
+    const pdfBytes = buildTextPdf([
+      ['Pasal 1', 'Ketentuan umum zonasi wilayah kota.'],
+      ['Pasal 2', 'Koefisien dasar bangunan paling tinggi enam puluh persen.'],
+    ])
+    const body = new FormData()
+    body.append(
+      'files',
+      new File([new Uint8Array(pdfBytes)], 'Perda Uji Abort.pdf', { type: 'application/pdf' }),
+    )
+
+    const headers = new Headers({ 'x-test-analyst': analystId })
+    const uploadResponse = await app.request('/library/upload', { method: 'POST', headers, body })
+    assert.equal(uploadResponse.status, 202)
+
+    const { results } = (await uploadResponse.json()) as { results: UploadResultBody[] }
+    assert.equal(results[0].outcome, 'queued')
+    const documentId = results[0].document.id
+
+    await embeddingStarted
+    assert.ok((await library.findPassageIds(documentId)).length > 0)
+
+    failDeletePassages = true
+    const failedDelete = await app.request(`/library/${documentId}`, { method: 'DELETE', headers })
+    assert.equal(failedDelete.status, 503)
+    assert.equal(embeddingAbortObserved, true)
+
+    const listAfter503 = await app.request('/library', { headers })
+    const { documents } = (await listAfter503.json()) as { documents: LibraryDocumentBody[] }
+    const rowAfter503 = documents.find((doc) => doc.id === documentId)
+    assert.equal(rowAfter503?.ingestStatus, 'failed')
+    assert.match(rowAfter503?.ingestError ?? '', /Delete didn’t finish/)
+
+    failDeletePassages = false
+    const retryDelete = await app.request(`/library/${documentId}`, { method: 'DELETE', headers })
+    assert.equal(retryDelete.status, 200)
+    assert.equal((await library.findPassageIds(documentId)).length, 0)
+    assert.equal(existsSync(join(storageDir, `${documentId}.pdf`)), false)
   })
 })

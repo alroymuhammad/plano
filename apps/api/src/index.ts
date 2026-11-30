@@ -9,7 +9,7 @@ import {
   runAgent,
   updateLibraryDocumentTitle,
 } from '@plano/agents'
-import { createLibraryStore, createMemoryStore } from '@plano/db'
+import { createMemoryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
@@ -18,23 +18,25 @@ import { auth, db } from './auth'
 import { createChatRouter } from './modules/chat/router'
 import { createDocumentsRouter } from './modules/documents/router'
 import { createFindDocumentsRouter } from './modules/find-documents/router'
-import { createLibraryRouter } from './modules/library/router'
-import { createIngestionRunner, recoverInterruptedIngestions } from './modules/library/service'
+import { createLibraryModule } from './modules/library/router'
 
 const { observability, pipelineObservability } = createLens()
 const getSession = (headers: Headers) => auth.api.getSession({ headers })
-const library = createLibraryStore(db)
 const libraryStorageDir = fileURLToPath(new URL('../data/library', import.meta.url))
 const ocrDataDir = fileURLToPath(new URL('../data/tessdata', import.meta.url))
-const ingestionRunner = createIngestionRunner({
-  library,
-  ingest: (documentId, signal) =>
+const libraryModule = createLibraryModule({
+  db,
+  getSession,
+  storageDir: libraryStorageDir,
+  ingest: (documentId, library, signal) =>
     ingestLibraryDocument(documentId, {
       library,
       ocrDataDir,
       signal,
       observability: pipelineObservability,
     }),
+  deletePassages: deleteLibraryPassages,
+  updateDocumentTitle: updateLibraryDocumentTitle,
 })
 
 const app = new Hono()
@@ -85,19 +87,9 @@ const routes = app
         }),
     }),
   )
-  .route(
-    '/library',
-    createLibraryRouter({
-      db,
-      getSession,
-      storageDir: libraryStorageDir,
-      runner: ingestionRunner,
-      deletePassages: deleteLibraryPassages,
-      updateDocumentTitle: updateLibraryDocumentTitle,
-    }),
-  )
+  .route('/library', libraryModule.router)
 
-const interrupted = await recoverInterruptedIngestions(library)
+const interrupted = await libraryModule.recoverInterrupted()
 
 if (interrupted > 0) {
   console.log(`[library] marked ${interrupted} interrupted ingestion(s) failed`)
