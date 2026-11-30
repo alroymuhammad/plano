@@ -8,7 +8,7 @@ import {
   threadFromData,
   toUIMessage,
 } from '../client'
-import type { ActiveDocumentBridge, ChatActivity, ChatThread } from '../types'
+import type { ActiveDocumentBridge, ChatActivity, ChatThread, MentionableDocument } from '../types'
 
 function lastUserIndex(messages: readonly UIMessage[]) {
   return messages.map((message) => message.role).lastIndexOf('user')
@@ -42,7 +42,15 @@ function activityOf(status: string, messages: readonly UIMessage[]): ChatActivit
   const part = last.parts.at(-1)
 
   if (part?.type === 'tool' && part.state !== 'output-available' && part.state !== 'error') {
-    return part.toolName === 'webSearch' ? 'searching' : 'tools'
+    if (part.toolName === 'webSearch') {
+      return 'searching'
+    }
+
+    if (part.toolName === 'searchLibrary') {
+      return 'searching_library'
+    }
+
+    return 'tools'
   }
 
   if (part?.type === 'text') {
@@ -55,12 +63,15 @@ function activityOf(status: string, messages: readonly UIMessage[]): ChatActivit
 export function useChatSession({
   onThreadSaved,
   activeDocument = null,
+  libraryDocuments = null,
 }: {
   onThreadSaved?: (thread: ChatThread) => void
   activeDocument?: ActiveDocumentBridge | null
+  libraryDocuments?: MentionableDocument[] | null
 } = {}) {
   const [threadId, setThreadId] = useState<string>()
   const [webSearch, setWebSearch] = useState(true)
+  const [librarySearchPreference, setLibrarySearchPreference] = useState<boolean | null>(null)
   const [documentDismissed, setDocumentDismissed] = useState(false)
   const [loadingThread, setLoadingThread] = useState(false)
   const [loadError, setLoadError] = useState<unknown>(null)
@@ -74,6 +85,53 @@ export function useChatSession({
     setDocumentDismissed(false)
   }
 
+  const [mentionedIds, setMentionedIds] = useState<string[]>([])
+  const readyDocuments = useMemo(
+    () => (libraryDocuments ?? []).filter((document) => document.ingestStatus === 'ready'),
+    [libraryDocuments],
+  )
+  const hasReadyLibraryDocuments = readyDocuments.length > 0
+  const mentionedDocuments = useMemo(() => {
+    const mentioned: MentionableDocument[] = []
+
+    for (const id of mentionedIds) {
+      const document = readyDocuments.find((candidate) => candidate.id === id)
+
+      if (document) {
+        mentioned.push(document)
+      }
+    }
+
+    return mentioned
+  }, [mentionedIds, readyDocuments])
+  const mentionKey = mentionedDocuments.map((document) => document.id).join(',')
+  const [syncedLibraryDocuments, setSyncedLibraryDocuments] = useState(libraryDocuments)
+
+  if (libraryDocuments !== syncedLibraryDocuments) {
+    setSyncedLibraryDocuments(libraryDocuments)
+
+    if (libraryDocuments) {
+      const readyIds = new Set(readyDocuments.map((document) => document.id))
+      const pruned = mentionedIds.filter((id) => readyIds.has(id))
+
+      if (pruned.length !== mentionedIds.length) {
+        setMentionedIds(pruned)
+      }
+    }
+  }
+
+  const mentionDocument = useCallback((id: string) => {
+    setMentionedIds((current) => (current.includes(id) ? current : [...current, id]))
+  }, [])
+  const unmentionDocument = useCallback((id: string) => {
+    setMentionedIds((current) => current.filter((candidate) => candidate !== id))
+  }, [])
+
+  const librarySearch = hasReadyLibraryDocuments && (librarySearchPreference ?? true)
+  const setLibrarySearch = useCallback((next: boolean) => {
+    setLibrarySearchPreference(next)
+  }, [])
+
   const documentAttached = Boolean(activeDocument) && !documentDismissed
   const getDocumentContext = documentAttached ? activeDocument?.getContext : undefined
 
@@ -82,8 +140,14 @@ export function useChatSession({
   }, [onThreadSaved])
 
   const transport = useMemo(
-    () => createChatTransport(threadId, webSearch, getDocumentContext),
-    [threadId, webSearch, getDocumentContext],
+    () =>
+      createChatTransport(
+        threadId,
+        { webSearch, librarySearch },
+        getDocumentContext,
+        mentionKey ? mentionKey.split(',') : [],
+      ),
+    [threadId, webSearch, librarySearch, getDocumentContext, mentionKey],
   )
   const [draft, setDraft] = useState('')
   const chat = useChat({
@@ -146,6 +210,7 @@ export function useChatSession({
     chat.reset()
     setThreadId(undefined)
     setDraft('')
+    setMentionedIds([])
     setLoadingThread(false)
     setLoadError(null)
   }, [chat])
@@ -158,6 +223,7 @@ export function useChatSession({
       chat.reset()
       setThreadId(id)
       setDraft('')
+      setMentionedIds([])
       setLoadingThread(true)
       setLoadError(null)
 
@@ -203,6 +269,13 @@ export function useChatSession({
     setDraft,
     webSearch,
     setWebSearch,
+    librarySearch,
+    setLibrarySearch,
+    hasReadyLibraryDocuments,
+    libraryDocuments: libraryDocuments ?? [],
+    mentionedDocuments,
+    mentionDocument,
+    unmentionDocument,
     document,
     documentAttached,
     dismissDocumentContext,

@@ -1,10 +1,23 @@
-export type ChatActivity = 'thinking' | 'searching' | 'tools' | null
+export type ChatActivity = 'thinking' | 'searching' | 'searching_library' | 'tools' | null
 
-export type ChatSource = {
+export type WebChatSource = {
+  kind?: 'web'
   title: string
   url: string
   snippet?: string
 }
+
+export type LibraryChatSource = {
+  kind: 'library'
+  documentId: string
+  documentTitle: string
+  pageStart: number
+  pageEnd: number
+  heading: string
+  quote: string
+}
+
+export type ChatSource = WebChatSource | LibraryChatSource
 
 export type ChatThread = {
   id: string
@@ -32,4 +45,10 @@ export type PersistedChatMessage = {
   content: string
   sources: ChatSource[] | null
   createdAt: string
+}
+
+export type MentionableDocument = {
+  id: string
+  title: string
+  ingestStatus: 'ingesting' | 'ready' | 'failed'
 }

@@ -1,6 +1,13 @@
 import { createHttpClientTransport, type ClientStreamRequest, type UIMessage } from '@plano/ui/chat'
 import { apiFetch } from '../../lib/api'
-import type { ChatDocumentContext, ChatSource, ChatThread, PersistedChatMessage } from './types'
+import type {
+  ChatDocumentContext,
+  ChatSource,
+  ChatThread,
+  LibraryChatSource,
+  PersistedChatMessage,
+  WebChatSource,
+} from './types'
 
 export const MAX_MESSAGE_LENGTH = 4000
 export const MAX_THREAD_TITLE_LENGTH = 200
@@ -76,8 +83,9 @@ function lastUserText(request: ClientStreamRequest) {
 
 export function createChatTransport(
   threadId: string | undefined,
-  webSearch: boolean,
+  tools: { webSearch: boolean; librarySearch: boolean },
   getDocumentContext?: () => ChatDocumentContext | undefined,
+  libraryDocumentIds: string[] = [],
 ) {
   return createHttpClientTransport({
     endpoint: '/api/chat/messages',
@@ -87,14 +95,19 @@ export function createChatTransport(
       const payload: {
         threadId?: string
         message: string
-        tools: { webSearch: boolean }
+        tools: { webSearch: boolean; librarySearch: boolean }
         documentContext?: ChatDocumentContext
+        libraryDocumentIds?: string[]
       } = {
         threadId,
         message: lastUserText(request),
-        tools: { webSearch },
+        tools,
       }
       const context = getDocumentContext?.()
+
+      if (libraryDocumentIds.length > 0) {
+        payload.libraryDocumentIds = libraryDocumentIds
+      }
 
       if (context) {
         payload.documentContext = {
@@ -117,6 +130,64 @@ export function isSafeExternalUrl(value: string) {
   }
 }
 
+function parseLibrarySource(record: Record<string, unknown>): LibraryChatSource | null {
+  if (
+    record.kind !== 'library' ||
+    typeof record.documentId !== 'string' ||
+    typeof record.documentTitle !== 'string' ||
+    typeof record.pageStart !== 'number' ||
+    typeof record.pageEnd !== 'number' ||
+    typeof record.heading !== 'string' ||
+    typeof record.quote !== 'string'
+  ) {
+    return null
+  }
+
+  const documentId = record.documentId.trim()
+  const documentTitle = record.documentTitle.trim()
+  const heading = record.heading.trim()
+  const quote = record.quote.trim()
+
+  if (!documentId || !documentTitle || !quote) {
+    return null
+  }
+
+  return {
+    kind: 'library',
+    documentId,
+    documentTitle,
+    pageStart: record.pageStart,
+    pageEnd: record.pageEnd,
+    heading,
+    quote,
+  }
+}
+
+function parseWebSource(record: Record<string, unknown>): WebChatSource | null {
+  if (record.kind !== undefined && record.kind !== 'web') {
+    return null
+  }
+
+  if (typeof record.url !== 'string') {
+    return null
+  }
+
+  const url = record.url.trim()
+
+  if (!isSafeExternalUrl(url)) {
+    return null
+  }
+
+  const title = typeof record.title === 'string' && record.title.trim() ? record.title.trim() : url
+  const source: WebChatSource = { kind: 'web', title, url }
+
+  if (typeof record.snippet === 'string' && record.snippet.trim()) {
+    source.snippet = record.snippet.trim()
+  }
+
+  return source
+}
+
 export function sourcesFromMessage(message: UIMessage): ChatSource[] {
   const sources: ChatSource[] = []
   const seen = new Set<string>()
@@ -132,27 +203,29 @@ export function sourcesFromMessage(message: UIMessage): ChatSource[] {
       }
 
       const record = entry as Record<string, unknown>
+      const librarySource = parseLibrarySource(record)
 
-      if (typeof record.url !== 'string') {
+      if (librarySource) {
+        const key = `library:${librarySource.documentId}:${librarySource.pageStart}:${librarySource.pageEnd}:${librarySource.heading}:${librarySource.quote}`
+
+        if (!seen.has(key)) {
+          seen.add(key)
+          sources.push(librarySource)
+        }
+
         continue
       }
 
-      const url = record.url.trim()
+      const webSource = parseWebSource(record)
 
-      if (!isSafeExternalUrl(url) || seen.has(url)) {
-        continue
+      if (webSource) {
+        const key = `web:${webSource.url}`
+
+        if (!seen.has(key)) {
+          seen.add(key)
+          sources.push(webSource)
+        }
       }
-
-      seen.add(url)
-      const title =
-        typeof record.title === 'string' && record.title.trim() ? record.title.trim() : url
-      const source: ChatSource = { title, url }
-
-      if (typeof record.snippet === 'string' && record.snippet.trim()) {
-        source.snippet = record.snippet.trim()
-      }
-
-      sources.push(source)
     }
   }
 

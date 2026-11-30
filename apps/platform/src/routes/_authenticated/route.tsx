@@ -53,6 +53,8 @@ import { useChatSession } from '../../modules/chat/hooks/use-chat-session'
 import { useChatThreads } from '../../modules/chat/hooks/use-chat-threads'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
+import { LibraryPanel } from '../../modules/library/components/library-panel'
+import { useLibrary } from '../../modules/library/hooks/use-library'
 
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ context, location }) => {
@@ -90,13 +92,21 @@ function AuthenticatedLayout() {
   const navigate = useNavigate()
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
+  const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
   const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null)
-  const [sidebarView, setSidebarView] = useState<'menu' | 'documents' | 'find-documents'>('menu')
+  const [sidebarView, setSidebarView] = useState<
+    'menu' | 'documents' | 'library' | 'find-documents'
+  >('menu')
   const documentsList = useDocumentsList()
   const findDocuments = useFindDocuments()
+  const library = useLibrary()
   const chatThreads = useChatThreads()
-  const chatSession = useChatSession({ onThreadSaved: chatThreads.upsert, activeDocument })
+  const chatSession = useChatSession({
+    onThreadSaved: chatThreads.upsert,
+    activeDocument,
+    libraryDocuments: library.documents,
+  })
   const { documentId } = useParams({ strict: false })
 
   async function handleDelete(id: string) {
@@ -173,6 +183,18 @@ function AuthenticatedLayout() {
             />
           )}
 
+          {sidebarView === 'library' && (
+            <LibraryPanel
+              library={library}
+              onBack={() => setSidebarView('menu')}
+              onAddToChat={(id) => {
+                chatSession.mentionDocument(id)
+                setChatView('thread')
+                setRightOpen(true)
+              }}
+            />
+          )}
+
           {sidebarView === 'find-documents' && (
             <FindDocumentsPanel
               findDocuments={findDocuments}
@@ -213,10 +235,14 @@ function AuthenticatedLayout() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 justify-start gap-2.5 px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E]"
+                  onClick={() => setSidebarView('library')}
+                  className="h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E]"
                 >
-                  <Library className="size-4 text-[#5E7287]" />
-                  <span className="truncate">Library</span>
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Library className="size-4 text-[#5E7287]" />
+                    <span className="truncate">Library</span>
+                  </span>
+                  <ChevronRight className="size-4 text-[#8A9BAE]" />
                 </Button>
 
                 <Button
@@ -331,6 +357,8 @@ function AuthenticatedLayout() {
           <ChatPanel
             session={chatSession}
             threads={chatThreads}
+            view={chatView}
+            onViewChange={setChatView}
             onCollapse={() => setRightOpen(false)}
           />
         </div>
