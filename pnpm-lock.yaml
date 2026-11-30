@@ -151,6 +151,9 @@ importers:
       '@plano/observability':
         specifier: workspace:*
         version: link:../observability
+      '@plano/shared':
+        specifier: workspace:*
+        version: link:..
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6

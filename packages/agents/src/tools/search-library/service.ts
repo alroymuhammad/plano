@@ -2,6 +2,7 @@ import type { TextDocument } from '@anvia/core/documents'
 import { retrieveDocuments, type VectorSearchResult } from '@anvia/core/vector-store'
 import type {
   PassageMetadata,
+  SearchLibraryError,
   SearchLibraryOptions,
   SearchLibraryPassage,
   SearchLibraryToolResult,
@@ -9,6 +10,12 @@ import type {
 import { getEmbeddingModel } from '../../utils/embedding'
 import { stripEnrichmentLines } from '../../utils/passage-enrichment'
 import { ensurePassageStore } from '../../utils/qdrant'
+
+export const LIBRARY_SEARCH_UNAVAILABLE_RESULT: SearchLibraryError = {
+  error: 'LIBRARY_SEARCH_UNAVAILABLE',
+  message:
+    'Library search is temporarily unavailable. Inform the Analyst that Library search could not be completed right now, and do not guess or fabricate citations.',
+}
 
 export async function searchLibrary({
   analystId,
@@ -73,11 +80,7 @@ export async function searchLibraryForTool({
 
     console.error('[searchLibrary] search failed', error)
 
-    return {
-      error: 'LIBRARY_SEARCH_UNAVAILABLE',
-      message:
-        'Library search is temporarily unavailable. Inform the Analyst that Library search could not be completed right now, and do not guess or fabricate citations.',
-    }
+    return LIBRARY_SEARCH_UNAVAILABLE_RESULT
   }
 }
 
