@@ -188,7 +188,7 @@ function AuthenticatedLayout() {
               library={library}
               onBack={() => setSidebarView('menu')}
               onAddToChat={(id) => {
-                chatSession.mentionDocument(id)
+                chatSession.mentions.add(id)
                 setChatView('thread')
                 setRightOpen(true)
               }}

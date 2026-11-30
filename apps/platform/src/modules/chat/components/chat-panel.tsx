@@ -1,63 +1,23 @@
 import { Bubble, BubbleContent } from '@plano/ui/components/bubble'
 import { Button } from '@plano/ui/components/button'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@plano/ui/components/collapsible'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupText,
-} from '@plano/ui/components/input-group'
 import { Skeleton } from '@plano/ui/components/skeleton'
-import { Toggle } from '@plano/ui/components/toggle'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@plano/ui/components/tooltip'
 import {
   ChatProvider,
-  ComposerPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
   messageText,
   type UIMessage,
 } from '@plano/ui/chat'
-import {
-  ArrowUp,
-  BookOpen,
-  Check,
-  ChevronDown,
-  ChevronsRight,
-  Copy,
-  ExternalLink as ExternalLinkIcon,
-  FileText,
-  Globe,
-  History,
-  Library,
-  Plus,
-  Square,
-  SquarePen,
-  X,
-} from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
-import { MAX_MESSAGE_LENGTH, isChatTurnError, sourcesFromMessage } from '../client'
+import { Check, ChevronsRight, Copy, History, Plus, SquarePen } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { isChatTurnError, sourcesFromMessage } from '../client'
 import type { ChatSession } from '../hooks/use-chat-session'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
-import type { ChatActivity, ChatSource, LibraryChatSource, WebChatSource } from '../types'
+import type { ChatActivity } from '../types'
 import { ChatAlert } from './chat-alert'
+import { ChatComposer } from './chat-composer'
 import { ChatHistoryView } from './chat-history-view'
-import {
-  LibraryMentionMenu,
-  filterMentionOptions,
-  findMentionTrigger,
-  optionId,
-  type MentionTrigger,
-} from './library-mention-menu'
+import { ChatSourcesCard } from './chat-sources-card'
 
 const activityLabels: Record<Exclude<ChatActivity, null>, string> = {
   thinking: 'Generating',
@@ -119,153 +79,6 @@ function useTransientFlag() {
   }
 
   return [on, flash] as const
-}
-
-function hostnameOf(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
-
-function formatPageSpan(pageStart: number, pageEnd: number) {
-  if (pageStart === pageEnd) {
-    return `p. ${pageStart}`
-  }
-
-  return `pp. ${pageStart}–${pageEnd}`
-}
-
-function LibraryCitationItem({ source }: { source: LibraryChatSource }) {
-  const [expanded, setExpanded] = useState(false)
-
-  return (
-    <li className="min-w-0 rounded-md border border-[#E6EDF4] bg-[#F8FAFC] p-2">
-      <div className="flex items-start justify-between gap-1.5">
-        <span className="flex min-w-0 items-start gap-1.5 text-xs font-medium leading-snug text-[#1B3B5C]">
-          <BookOpen className="mt-0.5 size-3 shrink-0 text-[#5E7287]" />
-          <span className="min-w-0 break-words">{source.documentTitle}</span>
-        </span>
-        <span className="shrink-0 rounded bg-[#E8F0F8] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[#1B3B5C]">
-          {formatPageSpan(source.pageStart, source.pageEnd)}
-        </span>
-      </div>
-      {source.heading && (
-        <p className="mt-0.5 truncate text-[11px] text-[#6B7E93]" title={source.heading}>
-          {source.heading}
-        </p>
-      )}
-      <blockquote
-        className={
-          expanded
-            ? 'mt-1.5 border-l-2 border-[#CBD6E2] pl-2 text-[11px] leading-relaxed whitespace-pre-wrap break-words text-[#465A70]'
-            : 'mt-1.5 line-clamp-2 border-l-2 border-[#CBD6E2] pl-2 text-[11px] leading-relaxed break-words text-[#465A70]'
-        }
-      >
-        {source.quote}
-      </blockquote>
-      <Button
-        type="button"
-        variant="link"
-        size="xs"
-        onClick={() => setExpanded((prev) => !prev)}
-        aria-expanded={expanded}
-        className="mt-1 h-auto p-0 text-[11px] font-medium text-[#1B3B5C]"
-      >
-        {expanded ? 'Hide quote' : 'Show quote'}
-      </Button>
-    </li>
-  )
-}
-
-function WebSourceItem({ source }: { source: WebChatSource }) {
-  return (
-    <li className="min-w-0">
-      <a
-        href={source.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="group/link flex flex-col gap-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25"
-      >
-        <span className="flex items-start justify-between gap-1.5 text-xs font-medium leading-snug text-[#1B3B5C] group-hover/link:underline">
-          <span className="min-w-0 break-words">{source.title}</span>
-          <ExternalLinkIcon className="mt-0.5 size-3 shrink-0 text-[#5E7287]" />
-        </span>
-        <span className="truncate text-[11px] text-[#6B7E93]">{hostnameOf(source.url)}</span>
-      </a>
-      {source.snippet && (
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#54677B]">
-          {source.snippet}
-        </p>
-      )}
-    </li>
-  )
-}
-
-function SourcesCard({ sources }: { sources: ChatSource[] }) {
-  const librarySources = sources.filter(
-    (source): source is LibraryChatSource => source.kind === 'library',
-  )
-  const webSources = sources.filter((source): source is WebChatSource => source.kind !== 'library')
-  const hasBoth = librarySources.length > 0 && webSources.length > 0
-
-  return (
-    <Collapsible className="mt-2.5 rounded-lg border border-[#D6E0EA] bg-white">
-      <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#1E3145] outline-none transition-colors hover:bg-[#F3F7FA] focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25">
-        <span className="flex items-center gap-1.5">
-          {librarySources.length > 0 ? (
-            <Library className="size-3.5 text-[#5E7287]" />
-          ) : (
-            <Globe className="size-3.5 text-[#5E7287]" />
-          )}
-          Sources ({sources.length})
-        </span>
-        <ChevronDown className="size-3.5 text-[#5E7287] transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="border-t border-[#E6EDF4] px-2.5 py-2">
-        <div className="flex flex-col gap-2.5">
-          {librarySources.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              {hasBoth && (
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7E93]">
-                  Library
-                </span>
-              )}
-              <ul className="flex flex-col gap-2">
-                {librarySources.map((source, index) => (
-                  <LibraryCitationItem
-                    key={`${source.documentId}:${source.pageStart}:${source.pageEnd}:${index}`}
-                    source={source}
-                  />
-                ))}
-              </ul>
-            </div>
-          )}
-          {webSources.length > 0 && (
-            <div
-              className={
-                hasBoth
-                  ? 'flex flex-col gap-1.5 border-t border-[#E6EDF4] pt-2'
-                  : 'flex flex-col gap-1.5'
-              }
-            >
-              {hasBoth && (
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7E93]">
-                  Web
-                </span>
-              )}
-              <ul className="flex flex-col gap-2">
-                {webSources.map((source) => (
-                  <WebSourceItem key={source.url} source={source} />
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
-  )
 }
 
 function AssistantMessageActions({
@@ -362,7 +175,7 @@ function ChatMessage({
           components={{ a: ExternalLink }}
           stream={{ isStreaming: streaming, resetKey: message.id }}
         />
-        {sources.length > 0 && <SourcesCard sources={sources} />}
+        {sources.length > 0 && <ChatSourcesCard sources={sources} />}
         {!streaming && text.trim().length > 0 && (
           <AssistantMessageActions content={text} onAddToDocument={onAddToDocument} />
         )}
@@ -406,158 +219,12 @@ export function ChatPanel({
   onViewChange?: (view: 'thread' | 'history') => void
   onCollapse: () => void
 }) {
-  const {
-    chat,
-    threadId,
-    draft,
-    setDraft,
-    webSearch,
-    setWebSearch,
-    librarySearch,
-    setLibrarySearch,
-    hasReadyLibraryDocuments,
-    libraryDocuments,
-    mentionedDocuments,
-    mentionDocument,
-    unmentionDocument,
-    document: activeDocument,
-    documentAttached,
-    dismissDocumentContext,
-    restoreDocumentContext,
-    loadingThread,
-    loadError,
-    stop,
-    newChat,
-    openThread,
-    retryOpenThread,
-    retry,
-    activity,
-  } = session
-  const documentTitle = activeDocument ? activeDocument.title.trim() || 'Untitled' : ''
+  const { chat, setDraft, retry, activity, thread, document: documentSlice } = session
   const [internalView, setInternalView] = useState<'thread' | 'history'>('thread')
   const view = controlledView ?? internalView
   const setView = onViewChange ?? setInternalView
   const busy = chat.status === 'submitted' || chat.status === 'streaming'
   const lastId = chat.messages.at(-1)?.id
-  const tooLong = draft.length > MAX_MESSAGE_LENGTH
-  const nearLimit = draft.length > MAX_MESSAGE_LENGTH - 400
-  const listboxId = useId()
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const composerBoxRef = useRef<HTMLDivElement>(null)
-  const [trigger, setTrigger] = useState<MentionTrigger | null>(null)
-  const [dismissedStart, setDismissedStart] = useState<number | null>(null)
-  const [activeMentionId, setActiveMentionId] = useState<string | null>(null)
-  const mentionedIds = mentionedDocuments.map((document) => document.id)
-  const mentionOptions = trigger
-    ? filterMentionOptions(libraryDocuments, mentionedIds, trigger.query)
-    : []
-  const activeTrigger =
-    trigger && !(trigger.query.endsWith(' ') && mentionOptions.length === 0) ? trigger : null
-  const selectableOptions = mentionOptions.filter((document) => document.ingestStatus === 'ready')
-  const activeOption =
-    selectableOptions.find((document) => document.id === activeMentionId) ?? selectableOptions[0]
-  const activeOptionId = activeOption?.id ?? null
-  const hasMentions = mentionedDocuments.length > 0
-  let libraryUnavailableReason = 'Upload a PDF to your Library to search your Library Documents'
-
-  if (libraryDocuments.some((document) => document.ingestStatus === 'ingesting')) {
-    libraryUnavailableReason = 'Wait for your Library Documents to finish ingesting'
-  } else if (libraryDocuments.some((document) => document.ingestStatus === 'failed')) {
-    libraryUnavailableReason = 'Retry or upload a Library Document to search your Library'
-  }
-
-  useEffect(() => {
-    if (activeOptionId) {
-      document.getElementById(optionId(activeOptionId))?.scrollIntoView({ block: 'nearest' })
-    }
-  }, [activeOptionId])
-
-  useEffect(() => {
-    if (!activeTrigger) {
-      return
-    }
-
-    function handlePointerDown(event: PointerEvent) {
-      if (composerBoxRef.current?.contains(event.target as Node)) {
-        return
-      }
-
-      setDismissedStart(activeTrigger?.start ?? null)
-      setTrigger(null)
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown)
-
-    return () => document.removeEventListener('pointerdown', handlePointerDown)
-  }, [activeTrigger])
-
-  function syncTrigger(element: HTMLTextAreaElement) {
-    const next = findMentionTrigger(element.value, element.selectionStart)
-
-    if (!next) {
-      setTrigger(null)
-      setDismissedStart(null)
-
-      return
-    }
-
-    setTrigger(next.start === dismissedStart ? null : next)
-  }
-
-  function selectMention(mention: { id: string }) {
-    const element = textareaRef.current
-
-    if (!trigger) {
-      return
-    }
-
-    mentionDocument(mention.id)
-    setDraft(draft.slice(0, trigger.start) + draft.slice(trigger.end))
-    setTrigger(null)
-
-    requestAnimationFrame(() => {
-      element?.focus()
-      element?.setSelectionRange(trigger.start, trigger.start)
-    })
-  }
-
-  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!activeTrigger || event.nativeEvent.isComposing) {
-      return
-    }
-
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      setDismissedStart(activeTrigger.start)
-      setTrigger(null)
-
-      return
-    }
-
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-
-      if (selectableOptions.length === 0) {
-        return
-      }
-
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      const index = selectableOptions.findIndex((document) => document.id === activeOptionId)
-      const next = (index + step + selectableOptions.length) % selectableOptions.length
-
-      setActiveMentionId(selectableOptions[next].id)
-
-      return
-    }
-
-    if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
-      event.preventDefault()
-
-      if (activeOption) {
-        selectMention(activeOption)
-      }
-    }
-  }
 
   function handleToggleHistory() {
     if (view === 'history') {
@@ -570,20 +237,20 @@ export function ChatPanel({
   }
 
   function handleNewChat() {
-    newChat()
+    thread.reset()
     setView('thread')
   }
 
   function handleSelectThread(id: string) {
     setView('thread')
-    void openThread(id)
+    void thread.open(id)
   }
 
   async function handleDeleteThread(id: string) {
     await threads.remove(id)
 
-    if (id === threadId) {
-      newChat()
+    if (id === thread.id) {
+      thread.reset()
     }
   }
 
@@ -623,7 +290,7 @@ export function ChatPanel({
             variant="ghost"
             size="icon-sm"
             onClick={handleNewChat}
-            disabled={view === 'thread' && chat.messages.length === 0 && !threadId && !busy}
+            disabled={view === 'thread' && chat.messages.length === 0 && !thread.id && !busy}
             aria-label="New chat"
             title="New chat"
             className="text-[#5E7287] hover:bg-[#EFF4F8] hover:text-[#0F1E2E]"
@@ -636,7 +303,7 @@ export function ChatPanel({
       {view === 'history' && (
         <ChatHistoryView
           threadsController={threads}
-          activeThreadId={threadId}
+          activeThreadId={thread.id}
           onBack={() => setView('thread')}
           onSelectThread={handleSelectThread}
           onDeleteThread={handleDeleteThread}
@@ -646,17 +313,17 @@ export function ChatPanel({
       {view === 'thread' && (
         <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
           <ThreadPrimitive.Viewport className="min-h-0 flex-1 overflow-y-auto bg-[#F8FAFC] p-4">
-            {loadingThread && <ThreadSkeletons />}
+            {thread.loading && <ThreadSkeletons />}
 
-            {!loadingThread && Boolean(loadError) && (
+            {!thread.loading && Boolean(thread.error) && (
               <ChatAlert
-                error={loadError}
+                error={thread.error}
                 message="Couldn’t load this chat. Try again."
-                onRetry={() => void retryOpenThread()}
+                onRetry={() => void thread.retryOpen()}
               />
             )}
 
-            {!loadingThread && !loadError && (
+            {!thread.loading && !thread.error && (
               <>
                 <ThreadPrimitive.Empty className="flex flex-col gap-3">
                   <div className="rounded-lg border border-[#D6E0EA] bg-white p-3 text-sm text-[#465A70] shadow-2xs">
@@ -686,7 +353,7 @@ export function ChatPanel({
                     <ChatMessage
                       message={message}
                       streaming={busy && message.id === lastId}
-                      onAddToDocument={activeDocument?.appendContent}
+                      onAddToDocument={documentSlice.active?.appendContent}
                     />
                   )}
                 </ThreadPrimitive.Messages>
@@ -708,211 +375,7 @@ export function ChatPanel({
             )}
           </ThreadPrimitive.Viewport>
 
-          <div className="shrink-0 border-t border-[#E6EDF4] bg-white p-3">
-            <ComposerPrimitive.Root
-              input={draft}
-              onInputChange={setDraft}
-              submitMessage={async ({ input, clear }) => {
-                if (loadingThread || input.length > MAX_MESSAGE_LENGTH) {
-                  return
-                }
-
-                setTrigger(null)
-                setDismissedStart(null)
-                clear()
-                await chat.sendMessage({ text: input.trim() })
-              }}
-            >
-              <div ref={composerBoxRef} className="relative">
-                {activeTrigger && (
-                  <LibraryMentionMenu
-                    listboxId={listboxId}
-                    options={mentionOptions}
-                    totalDocuments={libraryDocuments.length}
-                    activeId={activeOptionId}
-                    onActivate={setActiveMentionId}
-                    onSelect={selectMention}
-                  />
-                )}
-                <InputGroup className="border-[#CBD6E2] bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#1B3B5C] has-[[data-slot=input-group-control]:focus-visible]:ring-[#1B3B5C]/15">
-                  {(activeDocument || hasMentions) && (
-                    <InputGroupAddon
-                      align="block-start"
-                      className="flex-wrap gap-1 px-2.5 pb-0 pt-2"
-                    >
-                      {mentionedDocuments.map((mention) => (
-                        <span
-                          key={mention.id}
-                          title={mention.title}
-                          className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#B8CBE0] bg-[#E8F0F8] py-0.5 pl-2 pr-1 text-xs font-medium text-[#1B3B5C]"
-                        >
-                          <Library className="size-3 shrink-0" />
-                          <span className="truncate">{mention.title}</span>
-                          <InputGroupButton
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => unmentionDocument(mention.id)}
-                            aria-label={`Remove ${mention.title} from chat`}
-                            title={`Remove ${mention.title}`}
-                            className="size-4 shrink-0 rounded-sm text-[#465A70] hover:bg-[#D2E1F0] hover:text-[#0F1E2E]"
-                          >
-                            <X className="size-3" />
-                          </InputGroupButton>
-                        </span>
-                      ))}
-                      {activeDocument && documentAttached && (
-                        <span
-                          title={documentTitle}
-                          className="inline-flex max-w-full items-center gap-1 rounded-md border border-[#B8CBE0] bg-[#E8F0F8] py-0.5 pl-2 pr-1 text-xs font-medium text-[#1B3B5C]"
-                        >
-                          <FileText className="size-3 shrink-0" />
-                          <span className="truncate">Current document</span>
-                          <InputGroupButton
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={dismissDocumentContext}
-                            aria-label="Remove current document context"
-                            title="Remove current document context"
-                            className="size-4 shrink-0 rounded-sm text-[#465A70] hover:bg-[#D2E1F0] hover:text-[#0F1E2E]"
-                          >
-                            <X className="size-3" />
-                          </InputGroupButton>
-                        </span>
-                      )}
-                      {activeDocument && !documentAttached && (
-                        <InputGroupButton
-                          variant="ghost"
-                          size="xs"
-                          onClick={restoreDocumentContext}
-                          aria-label="Attach current document context"
-                          title={`Attach ${documentTitle}`}
-                          className="h-6 gap-1 rounded-md border border-dashed border-[#CBD6E2] px-2 text-xs font-normal text-[#5E7287] hover:border-[#B8CBE0] hover:bg-[#EFF4F8] hover:text-[#1B3B5C]"
-                        >
-                          <Plus className="size-3" />
-                          Current document
-                        </InputGroupButton>
-                      )}
-                    </InputGroupAddon>
-                  )}
-                  <ComposerPrimitive.TextareaInput
-                    ref={textareaRef}
-                    role="combobox"
-                    aria-expanded={activeTrigger !== null}
-                    aria-autocomplete="list"
-                    aria-controls={activeTrigger ? listboxId : undefined}
-                    aria-activedescendant={
-                      activeTrigger && activeOptionId ? optionId(activeOptionId) : undefined
-                    }
-                    aria-haspopup="listbox"
-                    onChange={(event) => syncTrigger(event.currentTarget)}
-                    onClick={(event) => syncTrigger(event.currentTarget)}
-                    onKeyDown={handleComposerKeyDown}
-                    onKeyUp={(event) => {
-                      if (!['ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Tab'].includes(event.key)) {
-                        syncTrigger(event.currentTarget)
-                      }
-                    }}
-                    data-slot="input-group-control"
-                    minRows={2}
-                    maxRows={8}
-                    disabled={false}
-                    readOnly={busy || loadingThread}
-                    aria-invalid={tooLong}
-                    placeholder="Ask about regulations or your Case…"
-                    className="w-full flex-1 resize-none bg-transparent px-3 py-2.5 text-sm text-[#0F1E2E] outline-none placeholder:text-[#8A9BAE]"
-                  />
-                  <InputGroupAddon align="block-end" className="justify-between px-2.5 pb-2 pt-0">
-                    <div className="flex items-center gap-1">
-                      <Toggle
-                        size="sm"
-                        pressed={webSearch}
-                        onPressedChange={setWebSearch}
-                        aria-label="Toggle web search"
-                        className="h-7 gap-1.5 rounded-md border border-transparent px-2 text-xs font-medium text-[#5E7287] hover:bg-[#EFF4F8] hover:text-[#1E3145] data-[state=on]:border-[#B8CBE0] data-[state=on]:bg-[#E8F0F8] data-[state=on]:text-[#1B3B5C]"
-                      >
-                        <Globe className="size-3.5" />
-                        Web
-                      </Toggle>
-                      {hasReadyLibraryDocuments ? (
-                        <Toggle
-                          size="sm"
-                          pressed={librarySearch || hasMentions}
-                          disabled={hasMentions}
-                          onPressedChange={setLibrarySearch}
-                          aria-label="Toggle Library search"
-                          className="h-7 gap-1.5 rounded-md border border-transparent px-2 text-xs font-medium text-[#5E7287] hover:bg-[#EFF4F8] hover:text-[#1E3145] data-[state=on]:border-[#B8CBE0] data-[state=on]:bg-[#E8F0F8] data-[state=on]:text-[#1B3B5C]"
-                        >
-                          <Library className="size-3.5" />
-                          Library
-                        </Toggle>
-                      ) : (
-                        <TooltipProvider delayDuration={250}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span
-                                tabIndex={0}
-                                aria-label={libraryUnavailableReason}
-                                className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25"
-                              >
-                                <Toggle
-                                  size="sm"
-                                  pressed={false}
-                                  disabled
-                                  aria-hidden="true"
-                                  className="pointer-events-none h-7 gap-1.5 rounded-md border border-transparent px-2 text-xs font-medium text-[#8A9BAE]"
-                                >
-                                  <Library className="size-3.5" />
-                                  Library
-                                </Toggle>
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">{libraryUnavailableReason}</TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <InputGroupText
-                        className={`text-[11px] tabular-nums ${tooLong ? 'text-[#B42318]' : 'text-[#8A9BAE]'}`}
-                      >
-                        {nearLimit &&
-                          `${draft.length.toLocaleString()} / ${MAX_MESSAGE_LENGTH.toLocaleString()}`}
-                      </InputGroupText>
-                      {busy && (
-                        <InputGroupButton
-                          variant="outline"
-                          size="icon-sm"
-                          onClick={stop}
-                          aria-label="Stop generating"
-                          className="border-[#CBD6E2] text-[#1B3B5C] hover:bg-[#EFF4F8]"
-                        >
-                          <Square className="size-3 fill-current" />
-                        </InputGroupButton>
-                      )}
-                      {!busy && (
-                        <ComposerPrimitive.Submit asChild>
-                          <InputGroupButton
-                            variant="default"
-                            size="icon-sm"
-                            disabled={loadingThread || draft.trim().length === 0 || tooLong}
-                            aria-label="Send message"
-                            className="bg-[#1B3B5C] text-white hover:bg-[#142D47]"
-                          >
-                            <ArrowUp className="size-4" />
-                          </InputGroupButton>
-                        </ComposerPrimitive.Submit>
-                      )}
-                    </div>
-                  </InputGroupAddon>
-                </InputGroup>
-              </div>
-            </ComposerPrimitive.Root>
-            {tooLong && (
-              <p className="mt-1.5 text-[11px] text-[#B42318]">
-                Keep your message under {MAX_MESSAGE_LENGTH.toLocaleString()} characters.
-              </p>
-            )}
-          </div>
+          <ChatComposer session={session} busy={busy} />
         </ThreadPrimitive.Root>
       )}
     </ChatProvider>

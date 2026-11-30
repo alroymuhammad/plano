@@ -104,7 +104,10 @@ export function useChatSession({
 
     return mentioned
   }, [mentionedIds, readyDocuments])
-  const mentionKey = mentionedDocuments.map((document) => document.id).join(',')
+  const mentionedReadyIds = useMemo(
+    () => mentionedDocuments.map((document) => document.id),
+    [mentionedDocuments],
+  )
   const [syncedLibraryDocuments, setSyncedLibraryDocuments] = useState(libraryDocuments)
 
   if (libraryDocuments !== syncedLibraryDocuments) {
@@ -145,9 +148,9 @@ export function useChatSession({
         threadId,
         { webSearch, librarySearch },
         getDocumentContext,
-        mentionKey ? mentionKey.split(',') : [],
+        mentionedReadyIds,
       ),
-    [threadId, webSearch, librarySearch, getDocumentContext, mentionKey],
+    [threadId, webSearch, librarySearch, getDocumentContext, mentionedReadyIds],
   )
   const [draft, setDraft] = useState('')
   const chat = useChat({
@@ -264,30 +267,38 @@ export function useChatSession({
 
   return {
     chat,
-    threadId,
     draft,
     setDraft,
-    webSearch,
-    setWebSearch,
-    librarySearch,
-    setLibrarySearch,
-    hasReadyLibraryDocuments,
-    libraryDocuments: libraryDocuments ?? [],
-    mentionedDocuments,
-    mentionDocument,
-    unmentionDocument,
-    document,
-    documentAttached,
-    dismissDocumentContext,
-    restoreDocumentContext,
-    loadingThread,
-    loadError,
     stop,
-    newChat,
-    openThread,
-    retryOpenThread,
     retry: chat.regenerate,
     activity: activityOf(status, chat.messages),
+    thread: {
+      id: threadId,
+      loading: loadingThread,
+      error: loadError,
+      reset: newChat,
+      open: openThread,
+      retryOpen: retryOpenThread,
+    },
+    mentions: {
+      documents: libraryDocuments ?? [],
+      mentioned: mentionedDocuments,
+      add: mentionDocument,
+      remove: unmentionDocument,
+    },
+    tools: {
+      webSearch,
+      setWebSearch,
+      librarySearch,
+      setLibrarySearch,
+      hasReadyLibraryDocuments,
+    },
+    document: {
+      active: document,
+      attached: documentAttached,
+      dismiss: dismissDocumentContext,
+      restore: restoreDocumentContext,
+    },
   }
 }
 
