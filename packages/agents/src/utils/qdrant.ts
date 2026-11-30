@@ -25,10 +25,18 @@ const PAYLOAD_INDEXES = [
   ['tags', 'keyword'],
 ] as const
 
-type PayloadIndexClient = QdrantClientLike & {
+type QdrantNativeClient = QdrantClientLike & {
   createPayloadIndex(
     collection: string,
     options: { field_name: string; field_schema: string; wait: boolean },
+  ): Promise<unknown>
+  setPayload(
+    collection: string,
+    options: {
+      payload: Record<string, unknown>
+      filter: { must: { key: string; match: { value: string } }[] }
+      wait: boolean
+    },
   ): Promise<unknown>
 }
 
@@ -46,6 +54,33 @@ export function ensurePassageStore(collectionName = PASSAGES_COLLECTION) {
   return ready
 }
 
+export async function deleteLibraryPassages(
+  passageIds: string[],
+  options?: { collectionName?: string },
+) {
+  if (passageIds.length === 0) {
+    return
+  }
+
+  const store = await ensurePassageStore(options?.collectionName)
+  await store.delete({ documentIds: passageIds })
+}
+
+export async function updateLibraryDocumentTitle(
+  documentId: string,
+  title: string,
+  options?: { collectionName?: string },
+) {
+  const collectionName = options?.collectionName ?? PASSAGES_COLLECTION
+  await ensurePassageStore(collectionName)
+  const native = (await getQdrantClient().nativeClient()) as QdrantNativeClient
+  await native.setPayload(collectionName, {
+    payload: { title },
+    filter: { must: [{ key: 'documentId', match: { value: documentId } }] },
+    wait: true,
+  })
+}
+
 async function createPassageStore(collectionName: string) {
   const store = getQdrantClient().vectorStore<TextDocument<PassageMetadata>, PassageMetadata>({
     collectionName,
@@ -55,7 +90,7 @@ async function createPassageStore(collectionName: string) {
 
   await store.ensure()
 
-  const native = (await getQdrantClient().nativeClient()) as PayloadIndexClient
+  const native = (await getQdrantClient().nativeClient()) as QdrantNativeClient
 
   for (const [field_name, field_schema] of PAYLOAD_INDEXES) {
     await native.createPayloadIndex(collectionName, { field_name, field_schema, wait: true })

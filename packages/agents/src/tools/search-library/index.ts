@@ -1,16 +1,41 @@
 import { createTool } from '@anvia/core'
 import { z } from 'zod'
-import type { SearchLibraryOptions } from '../../types'
-import { searchLibrary } from './service'
+import type { LibraryScope, SearchLibraryOptions, SearchLibraryToolResult } from '../../types'
+import { searchLibraryForTool } from './service'
+
+export const SEARCH_LIBRARY_TOOL_NAME = 'searchLibrary'
 
 const DEFAULT_TOP_K = 8
 const MAX_TOP_K = 20
 
-export function createSearchLibraryTool(analystId: string, options: SearchLibraryOptions = {}) {
+function describeTool(scope: LibraryScope | undefined) {
+  const base =
+    "Search the Analyst's Library of ready Library Documents. Returns the best matching Passages, each with its document, pages, heading, and a verbatim quote."
+
+  if (!scope || scope.mentionedDocuments.length === 0) {
+    return base
+  }
+
+  const titles = scope.mentionedDocuments.map((document) => `"${document.title}"`).join(', ')
+
+  return `${base} This turn is limited to the Library Documents the Analyst mentioned: ${titles}. Every search covers only these documents, so search them directly without asking about Area or period.`
+}
+
+function describeDocumentIds(scope: LibraryScope | undefined) {
+  if (scope && scope.mentionedDocuments.length > 0) {
+    return 'Narrow the search to some of the mentioned Library Document IDs. Leave out to search all mentioned documents'
+  }
+
+  return 'Limit the search to these document IDs. A document ID is the part of a passageId before its colon. Leave out to search every document'
+}
+
+export function createSearchLibraryTool(
+  analystId: string,
+  { scope, ...options }: SearchLibraryOptions = {},
+) {
   return createTool({
-    name: 'searchLibrary',
-    description:
-      "Search the Analyst's Library of confirmed, active planning documents. Returns the best matching Passages, each with its document, pages, heading, and a verbatim quote.",
+    name: SEARCH_LIBRARY_TOOL_NAME,
+    description: describeTool(scope),
     inputSchema: z.object({
       query: z
         .string()
@@ -21,9 +46,7 @@ export function createSearchLibraryTool(analystId: string, options: SearchLibrar
         .array(z.string().trim().min(1))
         .min(1)
         .optional()
-        .describe(
-          'Limit the search to these document IDs. A document ID is the part of a passageId before its colon. Leave out to search every document',
-        ),
+        .describe(describeDocumentIds(scope)),
       topK: z
         .number()
         .int()
@@ -32,7 +55,18 @@ export function createSearchLibraryTool(analystId: string, options: SearchLibrar
         .optional()
         .describe(`How many Passages to return, 1 to ${MAX_TOP_K}. Leave out for ${DEFAULT_TOP_K}`),
     }),
-    handler: ({ query, documentIds, topK = DEFAULT_TOP_K }, { abortSignal }) =>
-      searchLibrary({ ...options, analystId, query, documentIds, topK, abortSignal }),
+    handler: (
+      { query, documentIds, topK = DEFAULT_TOP_K },
+      { abortSignal },
+    ): Promise<SearchLibraryToolResult> =>
+      searchLibraryForTool({
+        ...options,
+        analystId,
+        query,
+        documentIds,
+        allowedDocumentIds: scope?.documentIds,
+        topK,
+        abortSignal,
+      }),
   })
 }

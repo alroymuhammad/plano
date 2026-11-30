@@ -17,6 +17,7 @@ import {
 export async function extractPages(
   bytes: Uint8Array,
   ocrDataDir: string,
+  abortSignal?: AbortSignal,
 ): Promise<ExtractedPage[]> {
   const pdfJsCopy = new Uint8Array(bytes)
   const pdf = await getDocumentProxy(pdfJsCopy)
@@ -26,6 +27,7 @@ export async function extractPages(
 
   if (scanned.length === 0) return pages
 
+  abortSignal?.throwIfAborted()
   await ensureLanguageFile(ocrDataDir)
   const ignoreWorkerErrors = () => {}
   const worker = await createWorker(OCR_LANG, undefined, {
@@ -35,6 +37,8 @@ export async function extractPages(
 
   try {
     for (const page of scanned) {
+      abortSignal?.throwIfAborted()
+
       const image = await renderPageAsImage(pdf, page.page, {
         canvasImport: () => import('@napi-rs/canvas'),
         scale: OCR_RENDER_SCALE,

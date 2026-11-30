@@ -15,6 +15,7 @@ import {
   textPdf,
 } from '../../test-helpers'
 import { createSearchLibraryTool } from './index'
+import { stripEnrichmentLines } from './service'
 
 function twoPageOrdinance(version: string) {
   return textPdf([
@@ -57,7 +58,10 @@ describe('searchLibrary', () => {
   const otherAnalystId = randomUUID()
   const collectionName = `plano-test-search-${randomUUID()}`
   const embeddingModel = fakeEmbeddingModel()
-  const enricher = fakeEnricher()
+  const enricher = fakeEnricher({
+    topics: ['ketentuan_umum', 'substansi_teknis'],
+    tags: ['tata ruang', 'perda'],
+  })
   const tool = createSearchLibraryTool(analystId, { embeddingModel, collectionName })
   let db: Db
   let library: LibraryStore
@@ -131,7 +135,7 @@ describe('searchLibrary', () => {
       passage.text.startsWith('Pasal 2\n'),
     )
     pasal2Id = pasal2.id
-    query = `${pasal2.heading}\n${pasal2.text}`
+    query = `${pasal2.heading}\n${pasal2.text}\nTopik: ketentuan_umum, substansi_teknis\nTag: tata ruang, perda`
   })
 
   after(async () => {
@@ -144,6 +148,9 @@ describe('searchLibrary', () => {
 
   it('returns the Passage with its document, pages, and heading', async () => {
     const results = await tool.call({ query, topK: 20 })
+
+    assert.ok(Array.isArray(results))
+
     const hit = results.find((result) => result.passageId === pasal2Id)
 
     assert.ok(hit, 'Pasal 2 is not in the results')
@@ -160,8 +167,11 @@ describe('searchLibrary', () => {
     assert.ok(hit.score > 0.99, `an exact match should score about 1, got ${hit.score}`)
   })
 
-  it('quotes the Passage text without its heading', async () => {
+  it('quotes the Passage text without its heading or trailing enrichment lines', async () => {
     const results = await tool.call({ query, documentIds: [own.documentId], topK: 20 })
+
+    assert.ok(Array.isArray(results))
+
     const hit = results.find((result) => result.passageId === pasal2Id)
 
     assert.ok(hit, 'Pasal 2 is not in the results')
@@ -169,10 +179,14 @@ describe('searchLibrary', () => {
       hit.quote,
       'Pasal 2\nJangka waktu perencanaan tata ruang adalah 20 tahun, dari tahun 2025 sampai tahun 2045.\nPeninjauan kembali dilakukan setiap 5 tahun sekali.',
     )
+    assert.doesNotMatch(hit.quote, /\nTopik:|\nTag:/)
   })
 
   it('quotes only verbatim text from the pages each result cites', async () => {
     const results = await tool.call({ query, topK: 20 })
+
+    assert.ok(Array.isArray(results))
+
     const passages = [
       ...(await passagesOf(own.documentId)),
       ...(await passagesOf(second.documentId)),
@@ -194,6 +208,9 @@ describe('searchLibrary', () => {
 
   it('never returns a Passage of another Analyst, an unconfirmed document, or a superseded one, even when its text matches exactly', async () => {
     const results = await tool.call({ query, topK: 20 })
+
+    assert.ok(Array.isArray(results))
+
     const eligible = [
       ...(await passagesOf(own.documentId)),
       ...(await passagesOf(second.documentId)),
@@ -204,6 +221,9 @@ describe('searchLibrary', () => {
 
   it('limits results to the documentIds given', async () => {
     const results = await tool.call({ query, documentIds: [second.documentId], topK: 20 })
+
+    assert.ok(Array.isArray(results))
+
     const ids = (await passagesOf(second.documentId)).map((passage) => passage.id)
 
     assert.deepEqual(results.map((result) => result.passageId).sort(), ids.sort())
@@ -219,13 +239,122 @@ describe('searchLibrary', () => {
     assert.deepEqual(results, [])
   })
 
+  it('hard-clamps results to the scope documentIds even when the model asks for others', async () => {
+    const scopedTool = createSearchLibraryTool(analystId, {
+      embeddingModel,
+      collectionName,
+      scope: {
+        documentIds: [second.documentId],
+        mentionedDocuments: [
+          {
+            id: second.documentId,
+            title: 'Perda Kedua',
+            type: 'Perda',
+            number: null,
+            year: null,
+            area: 'Kota Surabaya',
+          },
+        ],
+      },
+    })
+    const secondIds = (await passagesOf(second.documentId)).map((passage) => passage.id).sort()
+
+    for (const documentIds of [undefined, [own.documentId], [own.documentId, second.documentId]]) {
+      const results = await scopedTool.call({ query, documentIds, topK: 20 })
+
+      assert.ok(Array.isArray(results))
+      assert.deepEqual(results.map((result) => result.passageId).sort(), secondIds)
+    }
+  })
+
+  it('tells the model which Library Documents a mention scope covers', async () => {
+    const scopedTool = createSearchLibraryTool(analystId, {
+      scope: {
+        documentIds: [second.documentId],
+        mentionedDocuments: [
+          {
+            id: second.documentId,
+            title: 'Perda Kedua',
+            type: 'Perda',
+            number: null,
+            year: null,
+            area: 'Kota Surabaya',
+          },
+        ],
+      },
+    })
+    const definition = await scopedTool.definition('')
+
+    assert.match(definition.description, /"Perda Kedua"/)
+    assert.match(definition.description, /without asking about Area or period/)
+  })
+
+  it('returns nothing without searching when the allowlist is empty', async () => {
+    const emptyTool = createSearchLibraryTool(analystId, {
+      embeddingModel: fakeEmbeddingModel({ fail: true }),
+      collectionName,
+      scope: { documentIds: [], mentionedDocuments: [] },
+    })
+
+    assert.deepEqual(await emptyTool.call({ query }), [])
+  })
+
+  it('limits a broad search to the allowlist of ready documents', async () => {
+    const allowlistTool = createSearchLibraryTool(analystId, {
+      embeddingModel,
+      collectionName,
+      scope: { documentIds: [own.documentId], mentionedDocuments: [] },
+    })
+    const results = await allowlistTool.call({ query, topK: 20 })
+    const ownIds = (await passagesOf(own.documentId)).map((passage) => passage.id).sort()
+
+    assert.ok(Array.isArray(results))
+    assert.deepEqual(results.map((result) => result.passageId).sort(), ownIds)
+  })
+
   it('returns 8 Passages when topK is not given', async () => {
     const results = await tool.call({ query })
 
+    assert.ok(Array.isArray(results))
     assert.equal(results.length, 8)
   })
 
   it('rejects a topK above 20', async () => {
     await assert.rejects(async () => tool.call({ query, topK: 21 }))
+  })
+
+  it('returns a structured unavailable error instead of throwing when search fails', async () => {
+    const failingTool = createSearchLibraryTool(analystId, {
+      embeddingModel: fakeEmbeddingModel({ fail: true }),
+      collectionName,
+    })
+    const result = await failingTool.call({ query: 'KDB Surabaya' })
+
+    assert.ok(!Array.isArray(result))
+    assert.equal(result.error, 'LIBRARY_SEARCH_UNAVAILABLE')
+    assert.match(result.message, /temporarily unavailable/i)
+  })
+})
+
+describe('stripEnrichmentLines', () => {
+  it('strips trailing Topik and Tag lines matching metadata while keeping verbatim body intact', () => {
+    const body = 'Pasal 1\nKetentuan umum tentang ruang.'
+    const enriched = `${body}\nTopik: ketentuan_umum\nTag: tata ruang, perda`
+
+    assert.equal(
+      stripEnrichmentLines(enriched, {
+        topics: ['ketentuan_umum'],
+        tags: ['tata ruang', 'perda'],
+      }),
+      body,
+    )
+    assert.equal(
+      stripEnrichmentLines(`${body}\nTopik: ketentuan_umum`, {
+        topics: ['ketentuan_umum'],
+        tags: [],
+      }),
+      body,
+    )
+    assert.equal(stripEnrichmentLines(body, { topics: [], tags: [] }), body)
   })
 })

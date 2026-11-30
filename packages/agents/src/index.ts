@@ -1,7 +1,9 @@
 export { findDocuments } from './workflows/find-documents'
-export { ingestDocument } from './workflows/ingest-document'
+export { ingestDocument, ingestLibraryDocument } from './workflows/ingest-document'
+export { deleteLibraryPassages, updateLibraryDocumentTitle } from './utils/qdrant'
 export { DEFAULT_COMPACTION, runAgent } from './core'
 export { createChatTools } from './tools/tools'
+export { createSearchLibraryTool, SEARCH_LIBRARY_TOOL_NAME } from './tools/search-library'
 export { webSearchTool } from './tools/web-search'
 export type {
   ChatToolOptions,
@@ -12,6 +14,14 @@ export type {
   IngestDocumentInput,
   IngestDocumentOptions,
   IngestDocumentResult,
+  IngestLibraryDocumentOptions,
+  IngestLibraryDocumentResult,
+  LibraryScope,
+  MentionedLibraryDocument,
   PassageEnricher,
   RunAgentOptions,
+  SearchLibraryError,
+  SearchLibraryOptions,
+  SearchLibraryPassage,
+  SearchLibraryToolResult,
 } from './types'

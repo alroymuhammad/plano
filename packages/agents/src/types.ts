@@ -40,6 +40,10 @@ export type WebSearchResult = {
 
 export type ChatToolOptions = {
   webSearch?: boolean
+  librarySearch?: boolean
+  libraryScope?: LibraryScope
+  analystId?: string
+  searchLibraryOptions?: SearchLibraryOptions
 }
 
 export const FIND_DOCUMENTS_STAGES = [
@@ -145,6 +149,15 @@ export type IngestDocumentOptions = {
   signal?: AbortSignal
 }
 
+export type IngestLibraryDocumentOptions = Omit<IngestDocumentOptions, 'analystId' | 'storageDir'>
+
+export type IngestLibraryDocumentResult = {
+  documentId: string
+  pageCount: number
+  ocrPages: number[]
+  passageCount: number
+}
+
 export type PassageMetadata = {
   analystId: string
   documentId: string
@@ -159,9 +172,47 @@ export type PassageMetadata = {
   pageEnd: number
 }
 
+export type SearchLibraryPassage = {
+  passageId: string
+  document: {
+    id: string
+    title: string
+    type: string
+    number: string | null
+    year: number | null
+  }
+  pageStart: number
+  pageEnd: number
+  heading: string
+  quote: string
+  score: number
+}
+
+export type SearchLibraryError = {
+  error: 'LIBRARY_SEARCH_UNAVAILABLE'
+  message: string
+}
+
+export type SearchLibraryToolResult = SearchLibraryPassage[] | SearchLibraryError
+
+export type MentionedLibraryDocument = {
+  id: string
+  title: string
+  type: string
+  number: string | null
+  year: number | null
+  area: string
+}
+
+export type LibraryScope = {
+  documentIds: string[]
+  mentionedDocuments: MentionedLibraryDocument[]
+}
+
 export type SearchLibraryOptions = {
   embeddingModel?: EmbeddingModel
   collectionName?: string
+  scope?: LibraryScope
 }
 
 export type ExtractedPage = { page: number; text: string; ocr: boolean }
