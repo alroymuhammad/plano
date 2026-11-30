@@ -19,6 +19,7 @@ import {
   MessagePrimitive,
   ThreadPrimitive,
   messageText,
+  type UIMessage,
 } from '@plano/ui/chat'
 import {
   ArrowUp,
@@ -212,42 +213,46 @@ function AssistantMessageActions({
 }
 
 function ChatMessage({
+  message,
   streaming,
   onAddToDocument,
 }: {
+  message: UIMessage
   streaming: boolean
   onAddToDocument?: (content: string) => void
 }) {
+  if (message.role === 'user') {
+    return (
+      <MessagePrimitive.Root className="flex flex-col">
+        <Bubble variant="default" align="end" className="max-w-[85%]">
+          <BubbleContent className="bg-[#1B3B5C]! text-sm whitespace-pre-wrap break-words text-white">
+            {messageText(message)}
+          </BubbleContent>
+        </Bubble>
+      </MessagePrimitive.Root>
+    )
+  }
+
+  const text = messageText(message)
+  const sources = sourcesFromMessage(message)
+
+  if (text.length === 0 && sources.length === 0) {
+    return null
+  }
+
   return (
     <MessagePrimitive.Root className="flex flex-col">
-      {(message) => {
-        if (message.role === 'user') {
-          return (
-            <Bubble variant="default" align="end" className="max-w-[85%]">
-              <BubbleContent className="bg-[#1B3B5C]! text-sm whitespace-pre-wrap break-words text-white">
-                {messageText(message)}
-              </BubbleContent>
-            </Bubble>
-          )
-        }
-
-        const text = messageText(message)
-        const sources = sourcesFromMessage(message)
-
-        return (
-          <div className="min-w-0">
-            <MessagePrimitive.Markdown
-              className={markdownClassName}
-              components={{ a: ExternalLink }}
-              stream={{ isStreaming: streaming, resetKey: message.id }}
-            />
-            {sources.length > 0 && <SourcesCard sources={sources} />}
-            {!streaming && text.trim().length > 0 && (
-              <AssistantMessageActions content={text} onAddToDocument={onAddToDocument} />
-            )}
-          </div>
-        )
-      }}
+      <div className="min-w-0">
+        <MessagePrimitive.Markdown
+          className={markdownClassName}
+          components={{ a: ExternalLink }}
+          stream={{ isStreaming: streaming, resetKey: message.id }}
+        />
+        {sources.length > 0 && <SourcesCard sources={sources} />}
+        {!streaming && text.trim().length > 0 && (
+          <AssistantMessageActions content={text} onAddToDocument={onAddToDocument} />
+        )}
+      </div>
     </MessagePrimitive.Root>
   )
 }
@@ -435,6 +440,7 @@ export function ChatPanel({
                 <ThreadPrimitive.Messages className="flex flex-col gap-4">
                   {(message) => (
                     <ChatMessage
+                      message={message}
                       streaming={busy && message.id === lastId}
                       onAddToDocument={activeDocument?.appendContent}
                     />

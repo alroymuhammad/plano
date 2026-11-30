@@ -20,7 +20,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@plano/ui/componen
 import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Skeleton } from '@plano/ui/components/skeleton'
 import { ChevronLeft, MoreHorizontal, Search } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SESSION_EXPIRED_MESSAGE } from '../../../lib/api'
 import { MAX_THREAD_TITLE_LENGTH, isUnauthorized } from '../client'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
@@ -113,9 +113,9 @@ function DeleteThreadDialog({
           onCloseFocus(deletedRef.current)
         }}
       >
-        <AlertDialogHeader>
+        <AlertDialogHeader className="min-w-0">
           <AlertDialogTitle className="text-[#0F1E2E]">Delete this chat?</AlertDialogTitle>
-          <AlertDialogDescription className="text-[#5E7287]">
+          <AlertDialogDescription className="wrap-anywhere text-[#5E7287]">
             “{thread.title}” and its conversation memory will be permanently deleted. This can’t be
             undone.
           </AlertDialogDescription>
@@ -143,14 +143,16 @@ function InlineRenameRow({
 }: {
   thread: ChatThread
   onCommit: (title: string) => Promise<void>
-  onCancel: () => void
+  onCancel: (restoreFocus: boolean) => void
 }) {
   const [value, setValue] = useState(thread.title)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const cancelledRef = useRef(false)
+  const failedTitleRef = useRef<string | null>(null)
 
-  async function commit() {
+  async function commit(fromKeyboard: boolean) {
     if (pending || cancelledRef.current) {
       return
     }
@@ -158,7 +160,11 @@ function InlineRenameRow({
     const trimmed = value.trim()
 
     if (!trimmed || trimmed === thread.title) {
-      onCancel()
+      onCancel(fromKeyboard)
+      return
+    }
+
+    if (!fromKeyboard && failedTitleRef.current === trimmed) {
       return
     }
 
@@ -167,10 +173,12 @@ function InlineRenameRow({
 
     try {
       await onCommit(trimmed)
-      onCancel()
+      onCancel(fromKeyboard)
     } catch (caught) {
+      failedTitleRef.current = trimmed
       setError(isUnauthorized(caught) ? SESSION_EXPIRED_MESSAGE : 'Couldn’t rename. Try again.')
       setPending(false)
+      inputRef.current?.focus()
     }
   }
 
@@ -178,13 +186,15 @@ function InlineRenameRow({
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        void commit()
+        void commit(true)
       }}
       className="flex flex-col gap-1 rounded-md bg-[#EFF4F8] p-1.5"
     >
       <Input
+        ref={inputRef}
         value={value}
         onChange={(event) => {
+          failedTitleRef.current = null
           setValue(event.target.value)
 
           if (error) {
@@ -194,14 +204,20 @@ function InlineRenameRow({
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
+
+            if (pending) {
+              return
+            }
+
             cancelledRef.current = true
-            onCancel()
+            onCancel(true)
           }
         }}
         onBlur={() => {
-          void commit()
+          void commit(false)
         }}
-        disabled={pending}
+        readOnly={pending}
+        aria-busy={pending}
         autoFocus
         maxLength={MAX_THREAD_TITLE_LENGTH}
         aria-label="Rename chat thread"
@@ -228,7 +244,7 @@ function HistoryRow({
   onSelect: () => void
   onStartRename: () => void
   onCommitRename: (title: string) => Promise<void>
-  onCancelRename: () => void
+  onCancelRename: (restoreFocus: boolean) => void
   onRequestDelete: () => void
 }) {
   const skipMenuAutoFocusRef = useRef(false)
@@ -334,8 +350,20 @@ export function ChatHistoryView({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<ChatThread | null>(null)
   const backButtonRef = useRef<HTMLButtonElement>(null)
+  const focusThreadActionsIdRef = useRef<string | null>(null)
   const needle = query.trim().toLowerCase()
   const matches = (threads ?? []).filter((thread) => thread.title.toLowerCase().includes(needle))
+
+  useEffect(() => {
+    if (editingId !== null || !focusThreadActionsIdRef.current) {
+      return
+    }
+
+    const targetId = focusThreadActionsIdRef.current
+    focusThreadActionsIdRef.current = null
+
+    document.querySelector<HTMLElement>(`[data-thread-actions="${CSS.escape(targetId)}"]`)?.focus()
+  }, [editingId])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[#F8FAFC]">
@@ -402,7 +430,13 @@ export function ChatHistoryView({
                 onCommitRename={async (title) => {
                   await rename(thread.id, title)
                 }}
-                onCancelRename={() => setEditingId(null)}
+                onCancelRename={(restoreFocus) => {
+                  if (restoreFocus) {
+                    focusThreadActionsIdRef.current = thread.id
+                  }
+
+                  setEditingId(null)
+                }}
                 onRequestDelete={() => setDeleting(thread)}
               />
             ))}

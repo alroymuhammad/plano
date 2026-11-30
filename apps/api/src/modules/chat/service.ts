@@ -246,7 +246,7 @@ async function persistCompletedTurn(
         role: 'assistant',
         content: turn.reply,
         sources: turn.sources,
-        createdAt: new Date(),
+        createdAt: new Date(Math.max(Date.now(), turn.startedAt.getTime() + 1)),
       },
     ])
   })
