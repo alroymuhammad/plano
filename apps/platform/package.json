@@ -8,6 +8,7 @@
     "build": "vite build && tsc --noEmit"
   },
   "dependencies": {
+    "@plano/shared": "workspace:*",
     "@plano/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-router": "^1.170.46",

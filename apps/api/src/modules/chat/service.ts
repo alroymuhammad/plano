@@ -9,11 +9,14 @@ import {
   type MentionedLibraryDocument,
 } from '@plano/agents'
 import { createLibraryStore, schema, type createMemoryStore, type Db } from '@plano/db'
+import {
+  appendUniqueChatSources,
+  parseLibraryPassageSource,
+  parseWebChatSource,
+} from '@plano/shared'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import {
   MAX_AUTO_TITLE_LENGTH,
-  libraryPassageInput,
-  webSourceInput,
   type ChatMessage,
   type ChatSource,
   type ChatThread,
@@ -68,23 +71,6 @@ export const STREAM_ERROR = {
   retryable: true,
 }
 
-function parseWebSource(entry: unknown): WebChatSource | null {
-  const parsed = webSourceInput.safeParse(entry)
-
-  if (!parsed.success) {
-    return null
-  }
-
-  const { url, title, snippet } = parsed.data
-  const source: WebChatSource = { kind: 'web', title: title || url, url }
-
-  if (snippet) {
-    source.snippet = snippet
-  }
-
-  return source
-}
-
 function extractWebSources(output: unknown): WebChatSource[] {
   if (typeof output !== 'object' || output === null || !('sources' in output)) {
     return []
@@ -99,7 +85,7 @@ function extractWebSources(output: unknown): WebChatSource[] {
   const parsed: WebChatSource[] = []
 
   for (const entry of raw) {
-    const source = parseWebSource(entry)
+    const source = parseWebChatSource(entry)
 
     if (source) {
       parsed.push(source)
@@ -107,26 +93,6 @@ function extractWebSources(output: unknown): WebChatSource[] {
   }
 
   return parsed
-}
-
-function parseLibrarySource(entry: unknown): LibraryChatSource | null {
-  const parsed = libraryPassageInput.safeParse(entry)
-
-  if (!parsed.success) {
-    return null
-  }
-
-  const { document, pageStart, pageEnd, heading, quote } = parsed.data
-
-  return {
-    kind: 'library',
-    documentId: document.id,
-    documentTitle: document.title,
-    pageStart,
-    pageEnd,
-    heading,
-    quote,
-  }
 }
 
 function extractLibrarySources(output: unknown): LibraryChatSource[] {
@@ -137,7 +103,7 @@ function extractLibrarySources(output: unknown): LibraryChatSource[] {
   const parsed: LibraryChatSource[] = []
 
   for (const entry of output) {
-    const source = parseLibrarySource(entry)
+    const source = parseLibraryPassageSource(entry)
 
     if (source) {
       parsed.push(source)
@@ -145,27 +111,6 @@ function extractLibrarySources(output: unknown): LibraryChatSource[] {
   }
 
   return parsed
-}
-
-function sourceKey(source: ChatSource) {
-  if (source.kind === 'library') {
-    return `library:${source.documentId}:${source.pageStart}:${source.pageEnd}:${source.heading}:${source.quote}`
-  }
-
-  return `web:${source.url}`
-}
-
-function appendUniqueSources(target: ChatSource[], seen: Set<string>, incoming: ChatSource[]) {
-  for (const source of incoming) {
-    const key = sourceKey(source)
-
-    if (seen.has(key)) {
-      continue
-    }
-
-    seen.add(key)
-    target.push(source)
-  }
 }
 
 export function titleFromMessage(message: string) {
@@ -458,11 +403,11 @@ export async function* streamChatTurn(
 
     if (event.type === 'tool_result' && event.result.status === 'success') {
       if (event.toolName === webSearchTool.name) {
-        appendUniqueSources(sources, seenSources, extractWebSources(event.result.output))
+        appendUniqueChatSources(sources, seenSources, extractWebSources(event.result.output))
       }
 
       if (event.toolName === SEARCH_LIBRARY_TOOL_NAME) {
-        appendUniqueSources(sources, seenSources, extractLibrarySources(event.result.output))
+        appendUniqueChatSources(sources, seenSources, extractLibrarySources(event.result.output))
       }
     }
 

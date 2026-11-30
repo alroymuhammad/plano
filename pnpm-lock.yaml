@@ -38,6 +38,9 @@ importers:
       '@plano/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@plano/shared':
+        specifier: workspace:*
+        version: link:../../packages
       better-auth:
         specifier: ^1.7.25
         version: 1.7.25(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(postgres@4.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -63,6 +66,9 @@ importers:
 
   apps/platform:
     dependencies:
+      '@plano/shared':
+        specifier: workspace:*
+        version: link:../../packages
       '@plano/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -163,6 +169,9 @@ importers:
       '@anvia/memory-drizzle':
         specifier: ^1.2.1
         version: 1.2.1(@anvia/core@1.23.0(zod@4.6.7))(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(postgres@4.1.1))
+      '@plano/shared':
+        specifier: workspace:*
+        version: link:..
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(postgres@4.1.1)

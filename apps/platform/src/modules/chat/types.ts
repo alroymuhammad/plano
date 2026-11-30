@@ -1,23 +1,8 @@
+import type { ChatSource, LibraryChatSource, WebChatSource } from '@plano/shared'
+
+export type { ChatSource, LibraryChatSource, WebChatSource }
+
 export type ChatActivity = 'thinking' | 'searching' | 'searching_library' | 'tools' | null
-
-export type WebChatSource = {
-  kind?: 'web'
-  title: string
-  url: string
-  snippet?: string
-}
-
-export type LibraryChatSource = {
-  kind: 'library'
-  documentId: string
-  documentTitle: string
-  pageStart: number
-  pageEnd: number
-  heading: string
-  quote: string
-}
-
-export type ChatSource = WebChatSource | LibraryChatSource
 
 export type ChatThread = {
   id: string

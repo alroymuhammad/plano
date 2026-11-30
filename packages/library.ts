@@ -1,0 +1,5 @@
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+export const MAX_UPLOAD_FILES = 5
+export const MAX_LIBRARY_DOCUMENTS = 30
+export const MAX_LIBRARY_TITLE_LENGTH = 200
+export const MAX_LIBRARY_MENTIONS = 30

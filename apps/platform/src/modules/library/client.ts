@@ -1,10 +1,13 @@
+import {
+  MAX_LIBRARY_DOCUMENTS,
+  MAX_LIBRARY_TITLE_LENGTH,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_FILES,
+} from '@plano/shared'
 import { apiFetch } from '../../lib/api'
 import type { LibraryDocument, UploadResult } from './types'
 
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
-export const MAX_UPLOAD_FILES = 5
-export const MAX_LIBRARY_DOCUMENTS = 30
-export const MAX_LIBRARY_TITLE_LENGTH = 200
+export { MAX_LIBRARY_DOCUMENTS, MAX_LIBRARY_TITLE_LENGTH, MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES }
 
 export class LibraryRequestError extends Error {
   status: number

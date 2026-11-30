@@ -1,9 +1,12 @@
+import {
+  MAX_LIBRARY_DOCUMENTS,
+  MAX_LIBRARY_TITLE_LENGTH,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_FILES,
+} from '@plano/shared'
 import { z } from 'zod'
 
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
-export const MAX_UPLOAD_FILES = 5
-export const MAX_LIBRARY_DOCUMENTS = 30
-export const MAX_LIBRARY_TITLE_LENGTH = 200
+export { MAX_LIBRARY_DOCUMENTS, MAX_LIBRARY_TITLE_LENGTH, MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES }
 export const INGESTION_CONCURRENCY = 2
 export const INTERRUPTED_INGEST_ERROR = 'Interrupted by server restart — retry'
 export const FAILED_INGEST_ERROR = 'Couldn’t process this PDF — retry'
