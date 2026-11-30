@@ -1,6 +1,6 @@
 # 0006 — Agent-proposed, Analyst-confirmed Metadata Card
 
-Status: accepted
+Status: accepted (MVP searchability gate amended by 0014)
 Date: 2026-11-20
 
 ## Problem

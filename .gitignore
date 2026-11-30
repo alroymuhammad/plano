@@ -7,3 +7,4 @@ dist
 
 # Local PDF storage for ingestion (stand-in for R2); never committed
 packages/agents/data/
+apps/api/data/
