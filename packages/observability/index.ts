@@ -5,7 +5,8 @@ import type { LensClientOptions } from '@anvia/lens'
 
 export function createLens(options: LensClientOptions = {}) {
   const serviceName = process.env.ANVIA_LENS_SERVICE_NAME?.trim() || 'plano'
-  const client = new LensClient({ optional: true, serviceName, ...options })
+  const captureMode = process.env.ANVIA_LENS_CAPTURE_MODE === 'safe' ? 'safe' : 'full'
+  const client = new LensClient({ optional: true, serviceName, captureMode, ...options })
 
   if (!client.enabled) console.warn('Lens tracing is off: set ANVIA_LENS_* in .env')
 

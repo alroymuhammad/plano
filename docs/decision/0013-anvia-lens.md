@@ -1,6 +1,6 @@
 # 0013 — Anvia Lens for agent tracing
 
-Status: accepted
+Status: accepted (capture mode amended by 0039)
 Date: 2026-11-23
 
 ## Context
