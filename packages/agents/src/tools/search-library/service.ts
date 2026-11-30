@@ -7,6 +7,7 @@ import type {
   SearchLibraryToolResult,
 } from '../../types'
 import { getEmbeddingModel } from '../../utils/embedding'
+import { stripEnrichmentLines } from '../../utils/passage-enrichment'
 import { ensurePassageStore } from '../../utils/qdrant'
 
 export async function searchLibrary({
@@ -78,31 +79,6 @@ export async function searchLibraryForTool({
         'Library search is temporarily unavailable. Inform the Analyst that Library search could not be completed right now, and do not guess or fabricate citations.',
     }
   }
-}
-
-export function stripEnrichmentLines(
-  text: string,
-  enrichment: { topics?: readonly string[]; tags?: readonly string[] },
-) {
-  let quote = text
-
-  if (enrichment.tags && enrichment.tags.length > 0) {
-    const tagLine = `\nTag: ${enrichment.tags.join(', ')}`
-
-    if (quote.endsWith(tagLine)) {
-      quote = quote.slice(0, -tagLine.length)
-    }
-  }
-
-  if (enrichment.topics && enrichment.topics.length > 0) {
-    const topicLine = `\nTopik: ${enrichment.topics.join(', ')}`
-
-    if (quote.endsWith(topicLine)) {
-      quote = quote.slice(0, -topicLine.length)
-    }
-  }
-
-  return quote
 }
 
 function readStringArray(value: unknown): string[] | undefined {

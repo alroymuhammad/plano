@@ -16,10 +16,15 @@ import {
   type PassageTopic,
 } from '../../types'
 import { getEmbeddingModel } from '../../utils/embedding'
-import { ensurePassageStore, updateLibraryDocumentTitle } from '../../utils/qdrant'
+import { formatPassageEmbeddingText } from '../../utils/passage-enrichment'
+import {
+  deleteLibraryPassages,
+  ensurePassageStore,
+  updateLibraryDocumentTitle,
+} from '../../utils/qdrant'
 import { chunkPages } from './chunk'
 import { PASSAGE_INDEX_CONCURRENCY } from './constants'
-import { enrichPassages, formatPassageEmbeddingText } from './enrich'
+import { enrichPassages } from './enrich'
 import { extractPages } from './extract'
 
 type PassageQdrantMetadata = PassageMetadata & {
@@ -27,10 +32,51 @@ type PassageQdrantMetadata = PassageMetadata & {
   tags: string[]
 }
 
+type CoreIngestMode = 'new' | 'existing'
+
+const CoreIngestInputSchema = z.object({
+  documentId: z.string().min(1),
+  analystId: z.string().min(1),
+  title: z.string(),
+  type: z.string(),
+  number: z.string().nullable(),
+  year: z.number().int().nullable(),
+  area: z.string(),
+  status: z.enum(['active', 'superseded', 'revoked']),
+  storageUri: z.string().min(1),
+  fileHash: z.string().optional(),
+})
+
 const passageId = (documentId: string, index: number) => `${documentId}:${index}`
 
+function throwIfAborted(abortSignal: AbortSignal | undefined) {
+  if (abortSignal?.aborted) {
+    throw abortSignal.reason ?? new DOMException('Ingestion aborted', 'AbortError')
+  }
+}
+
+function removedDuringIngestionError() {
+  return new DOMException('Library Document removed during ingestion', 'AbortError')
+}
+
+async function deletePassagesBestEffort(passageIds: string[], collectionName: string | undefined) {
+  await deleteLibraryPassages(passageIds, { collectionName }).catch(() => {})
+}
+
+async function removeStoredPdfOnError<T>(
+  storageUri: string,
+  step: () => T | Promise<T>,
+): Promise<T> {
+  try {
+    return await step()
+  } catch (error) {
+    await rm(fileURLToPath(storageUri), { force: true })
+    throw error
+  }
+}
+
 export function createIngestDocumentPipeline(options: IngestDocumentOptions) {
-  const newDocumentPipeline = createNewDocumentPipeline(options)
+  const corePipeline = createCoreIngestPipeline(options, 'new')
 
   return new Pipeline({
     id: 'ingest-document',
@@ -56,8 +102,71 @@ export function createIngestDocumentPipeline(options: IngestDocumentOptions) {
 
         if (existing) await discardUnindexed(options, existing)
 
-        const { output } = await newDocumentPipeline.run({
-          input: { ...file, documentId: randomUUID() },
+        const documentId = randomUUID()
+        await mkdir(options.storageDir, { recursive: true })
+        const storedPath = join(options.storageDir, `${documentId}.pdf`)
+        await copyFile(file.path, storedPath)
+
+        const { output } = await corePipeline.run({
+          input: {
+            documentId,
+            analystId: options.analystId,
+            title: file.title,
+            type: file.type,
+            number: file.number,
+            year: file.year,
+            area: file.area,
+            status: file.status,
+            storageUri: pathToFileURL(storedPath).href,
+            fileHash: file.fileHash,
+          },
+          abortSignal,
+        })
+
+        return { ...output, skipped: false }
+      },
+    })
+}
+
+export function createIngestLibraryDocumentPipeline(options: IngestLibraryDocumentOptions) {
+  const corePipeline = createCoreIngestPipeline(options, 'existing')
+
+  return new Pipeline({
+    id: 'ingest-library-document',
+    name: 'Ingest Library Document',
+    inputSchema: z.object({ documentId: z.string().min(1) }),
+    observability: options.observability,
+  })
+    .step({
+      id: 'load',
+      run: async ({ input, abortSignal }) => {
+        throwIfAborted(abortSignal)
+
+        const document = await options.library.findDocument(input.documentId)
+
+        if (!document) throw new Error(`Library Document ${input.documentId} not found`)
+
+        const stalePassageIds = await options.library.findPassageIds(document.id)
+        await deleteLibraryPassages(stalePassageIds, { collectionName: options.collectionName })
+
+        return document
+      },
+    })
+    .step({
+      id: 'ingest',
+      run: async ({ input: document, abortSignal }): Promise<IngestLibraryDocumentResult> => {
+        const { output } = await corePipeline.run({
+          input: {
+            documentId: document.id,
+            analystId: document.analystId,
+            title: document.title,
+            type: document.type,
+            number: document.number,
+            year: document.year,
+            area: document.area,
+            status: document.status,
+            storageUri: document.storageUri,
+          },
           abortSignal,
         })
 
@@ -71,133 +180,179 @@ async function discardUnindexed(
   existing: { id: string; storageUri: string },
 ) {
   const passageIds = await options.library.findPassageIds(existing.id)
-
-  if (passageIds.length > 0) {
-    const store = await ensurePassageStore(options.collectionName)
-    await store.delete({ documentIds: passageIds })
-  }
-
+  await deleteLibraryPassages(passageIds, { collectionName: options.collectionName })
   await options.library.deleteDocument(existing.id)
   await rm(fileURLToPath(existing.storageUri), { force: true })
 }
 
-async function removeStoredPdfOnError<T>(
-  storageUri: string,
-  step: () => T | Promise<T>,
-): Promise<T> {
-  try {
-    return await step()
-  } catch (error) {
-    await rm(fileURLToPath(storageUri), { force: true })
-    throw error
-  }
-}
+function createCoreIngestPipeline(options: IngestLibraryDocumentOptions, mode: CoreIngestMode) {
+  const guardPreIndex = <T>(storageUri: string, step: () => T | Promise<T>): Promise<T> =>
+    mode === 'new' ? removeStoredPdfOnError(storageUri, step) : Promise.resolve().then(step)
 
-function createNewDocumentPipeline(options: IngestDocumentOptions) {
   return new Pipeline({
-    id: 'ingest-document-new',
-    name: 'Ingest Document (new file)',
-    inputSchema: IngestDocumentInputSchema.extend({
-      documentId: z.string(),
-      fileHash: z.string(),
-    }),
+    id: `ingest-document-core-${mode}`,
+    name: `Ingest Document Core (${mode})`,
+    inputSchema: CoreIngestInputSchema,
     observability: options.observability,
   })
     .step({
-      id: 'store',
-      run: async ({ input }) => {
-        await mkdir(options.storageDir, { recursive: true })
-        const storedPath = join(options.storageDir, `${input.documentId}.pdf`)
-        await copyFile(input.path, storedPath)
-
-        return { ...input, storageUri: pathToFileURL(storedPath).href }
-      },
-    })
-    .step({
       id: 'extract',
-      run: ({ input }) =>
-        removeStoredPdfOnError(input.storageUri, async () => ({
-          ...input,
-          pages: await extractPages(
-            await readFile(fileURLToPath(input.storageUri)),
-            options.ocrDataDir,
-          ),
-        })),
+      run: ({ input, abortSignal }) =>
+        guardPreIndex(input.storageUri, async () => {
+          throwIfAborted(abortSignal)
+
+          return {
+            ...input,
+            pages: await extractPages(
+              await readFile(fileURLToPath(input.storageUri)),
+              options.ocrDataDir,
+              abortSignal,
+            ),
+          }
+        }),
     })
     .step({
       id: 'chunk',
-      run: ({ input }) =>
-        removeStoredPdfOnError(input.storageUri, () => ({
-          ...input,
-          passages: chunkPages(input.title, input.pages),
-        })),
+      run: ({ input, abortSignal }) =>
+        guardPreIndex(input.storageUri, () => {
+          throwIfAborted(abortSignal)
+
+          return {
+            ...input,
+            drafts: chunkPages(input.title, input.pages),
+          }
+        }),
     })
     .step({
       id: 'enrich',
-      run: ({ input, abortSignal }) =>
-        removeStoredPdfOnError(input.storageUri, async () => ({
-          ...input,
-          passages: await enrichPassages(
-            input.passages,
-            {
-              title: input.title,
-              type: input.type,
-              area: input.area,
-              abortSignal,
-            },
-            options.enricher,
-          ),
-        })),
+      run: ({ input: { drafts, ...input }, abortSignal }) =>
+        guardPreIndex(input.storageUri, async () => {
+          throwIfAborted(abortSignal)
+
+          return {
+            ...input,
+            passages: await enrichPassages(
+              drafts,
+              { title: input.title, type: input.type, area: input.area, abortSignal },
+              options.enricher,
+            ),
+          }
+        }),
     })
     .step({
       id: 'save',
-      run: ({ input }) =>
-        removeStoredPdfOnError(input.storageUri, async () => {
-          await options.library.saveDocument({
-            document: {
-              id: input.documentId,
-              analystId: options.analystId,
-              title: input.title,
-              type: input.type,
-              number: input.number,
-              year: input.year,
-              area: input.area,
-              status: input.status,
-              confirmed: true,
-              fileHash: input.fileHash,
-              storageUri: input.storageUri,
-              pageCount: input.pages.length,
-              ingestStatus: 'ingesting',
-            },
-            pages: input.pages.map((page) => ({
-              documentId: input.documentId,
-              page: page.page,
-              text: page.text,
-              ocr: page.ocr,
-            })),
-            passages: input.passages.map((passage) => ({
-              id: passageId(input.documentId, passage.index),
-              documentId: input.documentId,
-              index: passage.index,
-              heading: passage.heading,
-              text: passage.text,
-              pageStart: passage.pageStart,
-              pageEnd: passage.pageEnd,
-            })),
+      run: ({ input, abortSignal }) =>
+        guardPreIndex(input.storageUri, async () => {
+          throwIfAborted(abortSignal)
+
+          const pages = input.pages.map((page) => ({
+            documentId: input.documentId,
+            page: page.page,
+            text: page.text,
+            ocr: page.ocr,
+          }))
+          const passages = input.passages.map((passage) => ({
+            id: passageId(input.documentId, passage.index),
+            documentId: input.documentId,
+            index: passage.index,
+            heading: passage.heading,
+            text: passage.text,
+            pageStart: passage.pageStart,
+            pageEnd: passage.pageEnd,
+          }))
+
+          if (mode === 'new') {
+            if (!input.fileHash) throw new Error('fileHash is required when saving a new document')
+
+            await options.library.saveDocument({
+              document: {
+                id: input.documentId,
+                analystId: input.analystId,
+                title: input.title,
+                type: input.type,
+                number: input.number,
+                year: input.year,
+                area: input.area,
+                status: input.status,
+                confirmed: true,
+                fileHash: input.fileHash,
+                storageUri: input.storageUri,
+                pageCount: input.pages.length,
+                ingestStatus: 'ingesting',
+              },
+              pages,
+              passages,
+            })
+
+            return input
+          }
+
+          const current = await options.library.findDocument(input.documentId)
+
+          if (!current) throw removedDuringIngestionError()
+
+          await options.library.replaceDocumentContent({
+            documentId: input.documentId,
+            pages,
+            passages,
           })
 
-          return input
+          return { ...input, title: current.title }
         }),
     })
     .step({
       id: 'index',
-      run: async ({ input, abortSignal }): Promise<IngestDocumentResult> => {
-        await indexPassages(options, { ...input, analystId: options.analystId }, abortSignal)
-        await options.library.markIndexed(input.documentId)
+      run: async ({ input, abortSignal }): Promise<IngestLibraryDocumentResult> => {
+        throwIfAborted(abortSignal)
+
+        if (mode === 'new') {
+          await indexPassages(options, input, abortSignal)
+          await options.library.markIndexed(input.documentId)
+
+          return {
+            documentId: input.documentId,
+            pageCount: input.pages.length,
+            ocrPages: input.pages.filter((page) => page.ocr).map((page) => page.page),
+            passageCount: input.passages.length,
+          }
+        }
+
+        const current = await options.library.findDocument(input.documentId)
+
+        if (!current) throw removedDuringIngestionError()
+
+        const stillExists = async () =>
+          Boolean(await options.library.findDocument(input.documentId))
+        const passageIds = input.passages.map((passage) =>
+          passageId(input.documentId, passage.index),
+        )
+
+        await indexPassages(options, { ...input, title: current.title }, abortSignal, stillExists)
+
+        throwIfAborted(abortSignal)
+
+        if (!(await stillExists())) {
+          await deletePassagesBestEffort(passageIds, options.collectionName)
+          throw removedDuringIngestionError()
+        }
+
+        try {
+          const latest = await options.library.findDocument(input.documentId)
+
+          if (latest && latest.title !== current.title && input.passages.length > 0) {
+            await updateLibraryDocumentTitle(input.documentId, latest.title, {
+              collectionName: options.collectionName,
+            })
+          }
+
+          await options.library.markIndexed(input.documentId)
+        } catch (error) {
+          await deletePassagesBestEffort(passageIds, options.collectionName)
+          throw error
+        }
 
         return {
           documentId: input.documentId,
-          skipped: false,
           pageCount: input.pages.length,
           ocrPages: input.pages.filter((page) => page.ocr).map((page) => page.page),
           passageCount: input.passages.length,
@@ -215,12 +370,6 @@ type IndexablePassages = {
   year: number | null
   status: PassageMetadata['status']
   passages: EnrichedPassage[]
-}
-
-function throwIfAborted(abortSignal: AbortSignal | undefined) {
-  if (abortSignal?.aborted) {
-    throw abortSignal.reason ?? new DOMException('Ingestion aborted', 'AbortError')
-  }
 }
 
 async function indexPassages(
@@ -272,178 +421,17 @@ async function indexPassages(
   throwIfAborted(abortSignal)
 
   if (shouldCommit && !(await shouldCommit())) {
-    throw new DOMException('Library Document removed during ingestion', 'AbortError')
+    throw removedDuringIngestionError()
   }
 
   const store = await ensurePassageStore(options.collectionName)
   await store.upsert({ documents })
 
   if (abortSignal?.aborted || (shouldCommit && !(await shouldCommit()))) {
-    await store.delete({ documentIds: documents.map((doc) => doc.id) }).catch(() => {})
-    throw (
-      abortSignal?.reason ??
-      new DOMException('Library Document removed during ingestion', 'AbortError')
+    await deletePassagesBestEffort(
+      documents.map((doc) => doc.id),
+      options.collectionName,
     )
+    throw abortSignal?.reason ?? removedDuringIngestionError()
   }
-}
-
-export function createIngestLibraryDocumentPipeline(options: IngestLibraryDocumentOptions) {
-  return new Pipeline({
-    id: 'ingest-library-document',
-    name: 'Ingest Library Document',
-    inputSchema: z.object({ documentId: z.string().min(1) }),
-    observability: options.observability,
-  })
-    .step({
-      id: 'load',
-      run: async ({ input, abortSignal }) => {
-        throwIfAborted(abortSignal)
-
-        const document = await options.library.findDocument(input.documentId)
-
-        if (!document) throw new Error(`Library Document ${input.documentId} not found`)
-
-        const stalePassageIds = await options.library.findPassageIds(document.id)
-
-        if (stalePassageIds.length > 0) {
-          const store = await ensurePassageStore(options.collectionName)
-          await store.delete({ documentIds: stalePassageIds })
-        }
-
-        return document
-      },
-    })
-    .step({
-      id: 'extract',
-      run: async ({ input, abortSignal }) => {
-        throwIfAborted(abortSignal)
-
-        return {
-          ...input,
-          pages: await extractPages(
-            await readFile(fileURLToPath(input.storageUri)),
-            options.ocrDataDir,
-            abortSignal,
-          ),
-        }
-      },
-    })
-    .step({
-      id: 'chunk',
-      run: ({ input, abortSignal }) => {
-        throwIfAborted(abortSignal)
-
-        return { ...input, drafts: chunkPages(input.title, input.pages) }
-      },
-    })
-    .step({
-      id: 'enrich',
-      run: async ({ input: { drafts, ...input }, abortSignal }) => {
-        throwIfAborted(abortSignal)
-
-        return {
-          ...input,
-          passages: await enrichPassages(
-            drafts,
-            { title: input.title, type: input.type, area: input.area, abortSignal },
-            options.enricher,
-          ),
-        }
-      },
-    })
-    .step({
-      id: 'save',
-      run: async ({ input, abortSignal }) => {
-        throwIfAborted(abortSignal)
-
-        const current = await options.library.findDocument(input.id)
-
-        if (!current) {
-          throw new DOMException('Library Document removed during ingestion', 'AbortError')
-        }
-
-        await options.library.replaceDocumentContent({
-          documentId: input.id,
-          pages: input.pages.map((page) => ({
-            documentId: input.id,
-            page: page.page,
-            text: page.text,
-            ocr: page.ocr,
-          })),
-          passages: input.passages.map((passage) => ({
-            id: passageId(input.id, passage.index),
-            documentId: input.id,
-            index: passage.index,
-            heading: passage.heading,
-            text: passage.text,
-            pageStart: passage.pageStart,
-            pageEnd: passage.pageEnd,
-          })),
-        })
-
-        return { ...input, title: current.title }
-      },
-    })
-    .step({
-      id: 'index',
-      run: async ({ input, abortSignal }): Promise<IngestLibraryDocumentResult> => {
-        throwIfAborted(abortSignal)
-
-        const current = await options.library.findDocument(input.id)
-
-        if (!current) {
-          throw new DOMException('Library Document removed during ingestion', 'AbortError')
-        }
-
-        const stillExists = async () => Boolean(await options.library.findDocument(input.id))
-
-        await indexPassages(
-          options,
-          { ...input, title: current.title, documentId: input.id },
-          abortSignal,
-          stillExists,
-        )
-
-        throwIfAborted(abortSignal)
-
-        if (!(await stillExists())) {
-          const passageIds = input.passages.map((passage) => passageId(input.id, passage.index))
-
-          if (passageIds.length > 0) {
-            const store = await ensurePassageStore(options.collectionName)
-            await store.delete({ documentIds: passageIds }).catch(() => {})
-          }
-
-          throw new DOMException('Library Document removed during ingestion', 'AbortError')
-        }
-
-        try {
-          const latest = await options.library.findDocument(input.id)
-
-          if (latest && latest.title !== current.title && input.passages.length > 0) {
-            await updateLibraryDocumentTitle(input.id, latest.title, {
-              collectionName: options.collectionName,
-            })
-          }
-
-          await options.library.markIndexed(input.id)
-        } catch (error) {
-          const passageIds = input.passages.map((passage) => passageId(input.id, passage.index))
-
-          if (passageIds.length > 0) {
-            const store = await ensurePassageStore(options.collectionName)
-            await store.delete({ documentIds: passageIds }).catch(() => {})
-          }
-
-          throw error
-        }
-
-        return {
-          documentId: input.id,
-          pageCount: input.pages.length,
-          ocrPages: input.pages.filter((page) => page.ocr).map((page) => page.page),
-          passageCount: input.passages.length,
-        }
-      },
-    })
 }

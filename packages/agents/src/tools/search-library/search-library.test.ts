@@ -15,7 +15,6 @@ import {
   textPdf,
 } from '../../test-helpers'
 import { createSearchLibraryTool } from './index'
-import { stripEnrichmentLines } from './service'
 
 function twoPageOrdinance(version: string) {
   return textPdf([
@@ -333,28 +332,5 @@ describe('searchLibrary', () => {
     assert.ok(!Array.isArray(result))
     assert.equal(result.error, 'LIBRARY_SEARCH_UNAVAILABLE')
     assert.match(result.message, /temporarily unavailable/i)
-  })
-})
-
-describe('stripEnrichmentLines', () => {
-  it('strips trailing Topik and Tag lines matching metadata while keeping verbatim body intact', () => {
-    const body = 'Pasal 1\nKetentuan umum tentang ruang.'
-    const enriched = `${body}\nTopik: ketentuan_umum\nTag: tata ruang, perda`
-
-    assert.equal(
-      stripEnrichmentLines(enriched, {
-        topics: ['ketentuan_umum'],
-        tags: ['tata ruang', 'perda'],
-      }),
-      body,
-    )
-    assert.equal(
-      stripEnrichmentLines(`${body}\nTopik: ketentuan_umum`, {
-        topics: ['ketentuan_umum'],
-        tags: [],
-      }),
-      body,
-    )
-    assert.equal(stripEnrichmentLines(body, { topics: [], tags: [] }), body)
   })
 })

@@ -182,13 +182,3 @@ export async function enrichPassages(
 
   return results.flat()
 }
-
-export function formatPassageEmbeddingText(passage: EnrichedPassage): string {
-  const lines = [`${passage.heading}\n${passage.text}`]
-
-  if (passage.topics.length > 0) lines.push(`Topik: ${passage.topics.join(', ')}`)
-
-  if (passage.tags.length > 0) lines.push(`Tag: ${passage.tags.join(', ')}`)
-
-  return lines.join('\n')
-}

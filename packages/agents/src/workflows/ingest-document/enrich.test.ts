@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { EnrichedPassage, PassageDraft, PassageEnrichContext } from '../../types'
 import { DEFAULT_MODEL } from '../../utils/model'
-import { enrichPassages, formatPassageEmbeddingText } from './enrich'
+import { formatPassageEmbeddingText } from '../../utils/passage-enrichment'
+import { enrichPassages } from './enrich'
 
 describe('enrichPassages', () => {
   it('returns an empty list without calling the enricher when there are no passages', async () => {
