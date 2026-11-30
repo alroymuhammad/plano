@@ -76,6 +76,12 @@ export const verification = pgTable(
 
 export const documentStatus = pgEnum('document_status', ['active', 'superseded', 'revoked'])
 
+export const documentIngestStatus = pgEnum('document_ingest_status', [
+  'ingesting',
+  'ready',
+  'failed',
+])
+
 export const document = pgTable(
   'document',
   {
@@ -91,6 +97,8 @@ export const document = pgTable(
     fileHash: text().notNull(),
     storageUri: text().notNull(),
     pageCount: integer().notNull(),
+    ingestStatus: documentIngestStatus().notNull().default('ready'),
+    ingestError: text(),
     indexedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
