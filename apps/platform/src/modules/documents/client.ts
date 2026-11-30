@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/api'
 import type { AnalysisDocument } from './types'
 
 export class DocumentsRequestError extends Error {
@@ -10,7 +11,7 @@ export class DocumentsRequestError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/documents${path}`, {
+  const response = await apiFetch(`/api/documents${path}`, {
     ...init,
     headers: { 'content-type': 'application/json' },
   })

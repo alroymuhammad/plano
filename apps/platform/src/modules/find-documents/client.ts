@@ -1,3 +1,4 @@
+import { SESSION_EXPIRED_MESSAGE, apiFetch } from '../../lib/api'
 import {
   FIND_DOCUMENTS_STAGES,
   type EnrichedDocumentsResult,
@@ -45,7 +46,7 @@ export async function findDocuments(
   signal: AbortSignal,
   onStage: (stage: FindDocumentsStage) => void,
 ): Promise<EnrichedDocumentsResult> {
-  const response = await fetch('/api/find-documents', {
+  const response = await apiFetch('/api/find-documents', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ prompt }),
@@ -53,7 +54,7 @@ export async function findDocuments(
   })
 
   if (response.status === 401) {
-    throw new FindDocumentsRequestError('Your session expired. Sign in again.')
+    throw new FindDocumentsRequestError(SESSION_EXPIRED_MESSAGE)
   }
 
   if (!response.ok || !response.body) {

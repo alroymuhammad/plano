@@ -1,4 +1,5 @@
 import { createHttpClientTransport, type ClientStreamRequest, type UIMessage } from '@plano/ui/chat'
+import { apiFetch } from '../../lib/api'
 import type { ChatDocumentContext, ChatSource, ChatThread, PersistedChatMessage } from './types'
 
 export const MAX_MESSAGE_LENGTH = 4000
@@ -16,7 +17,7 @@ export class ChatRequestError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/chat${path}`, {
+  const response = await apiFetch(`/api/chat${path}`, {
     ...init,
     headers: { 'content-type': 'application/json' },
   })

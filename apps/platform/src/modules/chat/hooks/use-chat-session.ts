@@ -1,6 +1,13 @@
 import { messageText, useChat, type UIMessage } from '@plano/ui/chat'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createChatTransport, getChatThread, threadFromData, toUIMessage } from '../client'
+import { notifyUnauthorized } from '../../../lib/api'
+import {
+  createChatTransport,
+  getChatThread,
+  isUnauthorized,
+  threadFromData,
+  toUIMessage,
+} from '../client'
 import type { ActiveDocumentBridge, ChatActivity, ChatThread } from '../types'
 
 function lastUserIndex(messages: readonly UIMessage[]) {
@@ -98,11 +105,15 @@ export function useChatSession({
       onThreadSavedRef.current?.({ ...saved, createdAt: now, updatedAt: now })
     },
   })
-  const { setMessages, status } = chat
+  const { setMessages, status, error: chatError } = chat
 
   useEffect(() => {
     if (status !== 'error') {
       return
+    }
+
+    if (isUnauthorized(chatError)) {
+      notifyUnauthorized()
     }
 
     setMessages((messages) => {
@@ -115,7 +126,7 @@ export function useChatSession({
 
       return withoutPartialReply(messages)
     })
-  }, [status, setMessages])
+  }, [status, chatError, setMessages])
 
   const stop = useCallback(() => {
     const index = lastUserIndex(chat.messages)

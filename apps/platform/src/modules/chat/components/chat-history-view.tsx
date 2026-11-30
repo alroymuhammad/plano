@@ -21,6 +21,7 @@ import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Skeleton } from '@plano/ui/components/skeleton'
 import { ChevronLeft, MoreHorizontal, Search } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { SESSION_EXPIRED_MESSAGE } from '../../../lib/api'
 import { MAX_THREAD_TITLE_LENGTH, isUnauthorized } from '../client'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
 import type { ChatThread } from '../types'
@@ -168,11 +169,7 @@ function InlineRenameRow({
       await onCommit(trimmed)
       onCancel()
     } catch (caught) {
-      setError(
-        isUnauthorized(caught)
-          ? 'Your session expired. Sign in again.'
-          : 'Couldn’t rename. Try again.',
-      )
+      setError(isUnauthorized(caught) ? SESSION_EXPIRED_MESSAGE : 'Couldn’t rename. Try again.')
       setPending(false)
     }
   }

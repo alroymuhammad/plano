@@ -1,4 +1,5 @@
 import { Button } from '@plano/ui/components/button'
+import { SESSION_EXPIRED_MESSAGE } from '../../../lib/api'
 import { isUnauthorized } from '../client'
 
 export function ChatAlert({
@@ -19,7 +20,7 @@ export function ChatAlert({
       role="alert"
       className={`flex items-center justify-between gap-2 rounded-md border border-[#F1C9C4] bg-[#FEF3F2] px-3 py-2 text-xs text-[#B42318] ${className}`}
     >
-      <span>{unauthorized ? 'Your session expired. Sign in again.' : message}</span>
+      <span>{unauthorized ? SESSION_EXPIRED_MESSAGE : message}</span>
       {!unauthorized && (
         <Button
           variant="outline"
