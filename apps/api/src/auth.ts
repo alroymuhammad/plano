@@ -9,4 +9,5 @@ export const auth = betterAuth({
   trustedOrigins: [process.env.PLATFORM_URL!],
   database: drizzleAdapter(db, { provider: 'pg', schema }),
   emailAndPassword: { enabled: true },
+  advanced: { cookiePrefix: 'plano' },
 })
