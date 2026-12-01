@@ -1,4 +1,4 @@
-# 0042 — Document draft state model and shared document layout route
+# 0043 — Document draft state model and shared document layout route
 
 Status: accepted
 Date: 2026-12-01

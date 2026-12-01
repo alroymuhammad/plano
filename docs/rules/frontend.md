@@ -27,4 +27,4 @@ apps/platform/src/
 - Shared UI primitives come from `@plano/ui/components/*` instead of raw HTML form controls.
 - Server state lives in hooks inside the module; keep components dumb.
 - Cross-module reuse of generic UI goes to `packages/ui`, not module-to-module imports.
-- Flows with several phases (save, create, handoff) are one reducer over a discriminated union with legal transitions only, not parallel refs or booleans. No module-level mutable state for user data or handoffs between routes; share state through a layout route or router state (decision 0042).
+- Flows with several phases (save, create, handoff) are one reducer over a discriminated union with legal transitions only, not parallel refs or booleans. No module-level mutable state for user data or handoffs between routes; share state through a layout route or router state (decision 0043).

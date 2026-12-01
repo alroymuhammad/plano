@@ -1,4 +1,4 @@
-# 0016 — Retry after a failed delete finishes the delete
+# 0017 — Retry after a failed delete finishes the delete
 
 Status: accepted
 Date: 2026-12-01

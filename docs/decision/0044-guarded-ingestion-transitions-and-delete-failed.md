@@ -1,4 +1,4 @@
-# 0042 — Guarded ingestion transitions, `delete_failed`, and an ingestion deadline
+# 0044 — Guarded ingestion transitions, `delete_failed`, and an ingestion deadline
 
 Status: accepted (amends 0038)
 Date: 2026-12-01
