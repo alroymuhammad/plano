@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { isChatTurnError, sourcesFromMessage } from '../client'
 import type { ChatSession } from '../hooks/use-chat-session'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
+import type { TurnFailure } from '../turn'
 import type { ChatActivity } from '../types'
 import { ChatAlert } from './chat-alert'
 import { ChatComposer } from './chat-composer'
@@ -41,6 +42,48 @@ function errorMessage(error: unknown) {
   }
 
   return 'Couldn’t reach Plano. Check your connection and try again.'
+}
+
+function TurnAlert({
+  failure,
+  onRetry,
+  onStartOver,
+}: {
+  failure: TurnFailure
+  onRetry: () => void
+  onStartOver: () => void
+}) {
+  if (failure.kind === 'thread_gone') {
+    return (
+      <ChatAlert
+        error={null}
+        message="This chat no longer exists. Start a new chat to send your message."
+        actionLabel="New chat"
+        onRetry={onStartOver}
+        className="mt-3"
+      />
+    )
+  }
+
+  if (failure.kind === 'documents_gone') {
+    return (
+      <ChatAlert
+        error={null}
+        message="Some Library Documents you mentioned are no longer available. They were removed from this message."
+        onRetry={onRetry}
+        className="mt-3"
+      />
+    )
+  }
+
+  return (
+    <ChatAlert
+      error={failure.error}
+      message={errorMessage(failure.error)}
+      onRetry={onRetry}
+      className="mt-3"
+    />
+  )
 }
 
 const dotDelays = [0, 1, 2, 1, 2, 3, 2, 3, 4]
@@ -219,11 +262,11 @@ export function ChatPanel({
   onViewChange?: (view: 'thread' | 'history') => void
   onCollapse: () => void
 }) {
-  const { chat, setDraft, retry, activity, thread, document: documentSlice } = session
+  const { chat, send, retry, startOver, turn, activity, thread, document: documentSlice } = session
   const [internalView, setInternalView] = useState<'thread' | 'history'>('thread')
   const view = controlledView ?? internalView
   const setView = onViewChange ?? setInternalView
-  const busy = chat.status === 'submitted' || chat.status === 'streaming'
+  const busy = turn.busy
   const lastId = chat.messages.at(-1)?.id
 
   function handleToggleHistory() {
@@ -339,7 +382,7 @@ export function ChatPanel({
                         key={prompt}
                         variant="outline"
                         size="sm"
-                        onClick={() => chat.sendMessage({ text: prompt })}
+                        onClick={() => void send(prompt)}
                         className="h-auto justify-start border-dashed border-[#CBD6E2] bg-white/80 px-3 py-2 text-left text-xs font-normal whitespace-normal text-[#54677B] shadow-none hover:bg-white hover:text-[#1E3145]"
                       >
                         {prompt}
@@ -362,15 +405,11 @@ export function ChatPanel({
 
             {activity && <GeneratingIndicator label={activityLabels[activity]} />}
 
-            {chat.status === 'error' && (
-              <ChatAlert
-                error={chat.error}
-                message={errorMessage(chat.error)}
-                onRetry={() => {
-                  setDraft('')
-                  void retry()
-                }}
-                className="mt-3"
+            {turn.failure && (
+              <TurnAlert
+                failure={turn.failure}
+                onRetry={() => void retry()}
+                onStartOver={startOver}
               />
             )}
           </ThreadPrimitive.Viewport>

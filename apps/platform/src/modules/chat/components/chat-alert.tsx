@@ -5,11 +5,13 @@ export function ChatAlert({
   error,
   message,
   onRetry,
+  actionLabel = 'Retry',
   className = '',
 }: {
   error: unknown
   message: string
   onRetry: () => void
+  actionLabel?: string
   className?: string
 }) {
   const unauthorized = isUnauthorizedError(error)
@@ -27,7 +29,7 @@ export function ChatAlert({
           onClick={onRetry}
           className="shrink-0 border-[#F1C9C4] bg-white text-[#B42318] hover:bg-[#FEE4E2] hover:text-[#912018]"
         >
-          Retry
+          {actionLabel}
         </Button>
       )}
     </div>

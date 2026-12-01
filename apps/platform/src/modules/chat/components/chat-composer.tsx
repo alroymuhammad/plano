@@ -20,7 +20,17 @@ import { useLibraryMentions } from '../hooks/use-library-mentions'
 import { LibraryMentionMenu, optionId } from './library-mention-menu'
 
 export function ChatComposer({ session, busy }: { session: ChatSession; busy: boolean }) {
-  const { chat, draft, setDraft, stop, thread, mentions, tools, document: documentSlice } = session
+  const {
+    draft,
+    setDraft,
+    send,
+    stop,
+    thread,
+    turn,
+    mentions,
+    tools,
+    document: documentSlice,
+  } = session
   const activeDocument = documentSlice.active
   const documentTitle = activeDocument ? activeDocument.title.trim() || 'Untitled' : ''
   const tooLong = draft.length > MAX_MESSAGE_LENGTH
@@ -53,13 +63,13 @@ export function ChatComposer({ session, busy }: { session: ChatSession; busy: bo
         input={draft}
         onInputChange={setDraft}
         submitMessage={async ({ input, clear }) => {
-          if (thread.loading || input.length > MAX_MESSAGE_LENGTH) {
+          if (thread.loading || !turn.canSend || input.length > MAX_MESSAGE_LENGTH) {
             return
           }
 
           mentionMenu.clearTrigger()
           clear()
-          await chat.sendMessage({ text: input.trim() })
+          await send(input)
         }}
       >
         <div ref={composerBoxRef} className="relative">
@@ -232,7 +242,9 @@ export function ChatComposer({ session, busy }: { session: ChatSession; busy: bo
                     <InputGroupButton
                       variant="default"
                       size="icon-sm"
-                      disabled={thread.loading || draft.trim().length === 0 || tooLong}
+                      disabled={
+                        thread.loading || !turn.canSend || draft.trim().length === 0 || tooLong
+                      }
                       aria-label="Send message"
                       className="bg-[#1B3B5C] text-white hover:bg-[#142D47]"
                     >
