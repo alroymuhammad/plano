@@ -1,6 +1,6 @@
 import { Agent, createSummaryMemoryCompactor, type MemoryCompactionOptions } from '@anvia/core'
 import { BASE_INSTRUCTION, COMPACTION_INSTRUCTION } from './instruction'
-import { tools as defaultTools } from './tools/tools'
+import { createChatTools } from './tools/tools'
 import type { CompactionOptions, RunAgentOptions } from './types'
 import { DEFAULT_MODEL, getModel } from './utils/model'
 
@@ -36,7 +36,7 @@ function memoryCompaction(options: CompactionOptions): MemoryCompactionOptions {
 export function runAgent({
   prompt,
   instructions = BASE_INSTRUCTION,
-  tools = defaultTools,
+  tools = createChatTools(),
   modelId,
   memory,
   session,

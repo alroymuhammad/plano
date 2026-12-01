@@ -4,8 +4,7 @@ import { Studio } from '@anvia/studio'
 import { createDb, createLibraryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
 import { BASE_INSTRUCTION } from './instruction'
-import { createSearchLibraryTool } from './tools/search-library'
-import { tools } from './tools/tools'
+import { createChatTools } from './tools/tools'
 import { getModel } from './utils/model'
 import { createFindDocumentsPipeline } from './workflows/find-documents/pipeline'
 import { createIngestDocumentPipeline } from './workflows/ingest-document/pipeline'
@@ -22,7 +21,7 @@ const devChatAgent = new Agent({
   id: 'plano',
   model: getModel(),
   instructions: BASE_INSTRUCTION,
-  tools: [...tools, createSearchLibraryTool(DEV_ANALYST_ID)],
+  tools: createChatTools({ librarySearch: true, analystId: DEV_ANALYST_ID }),
   maxTurns: 75,
   observability,
 })

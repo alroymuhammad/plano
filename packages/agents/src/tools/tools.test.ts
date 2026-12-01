@@ -4,7 +4,7 @@ import { createSearchLibraryTool } from './search-library'
 import { createChatTools } from './tools'
 
 describe('createChatTools', () => {
-  it('enables webSearch by default and excludes testingTool and searchLibrary', () => {
+  it('enables webSearch by default and excludes searchLibrary', () => {
     const names = createChatTools().map((tool) => tool.name)
 
     assert.deepEqual(names, ['webSearch'])
