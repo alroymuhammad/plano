@@ -16,6 +16,7 @@ const statusStyles: Record<IngestStatus, { label: string; className: string }> =
   ingesting: { label: 'Ingesting…', className: 'bg-[#E6EEF7] text-[#1B3B5C]' },
   ready: { label: 'Ready', className: 'bg-[#E3F4EA] text-[#1F6B3F]' },
   failed: { label: 'Failed', className: 'bg-[#FDECEA] text-[#B42318]' },
+  delete_failed: { label: 'Delete failed', className: 'bg-[#FDECEA] text-[#B42318]' },
 }
 
 function StatusBadge({ status }: { status: IngestStatus }) {
@@ -49,12 +50,14 @@ export function LibraryDocumentRow({
   document,
   onRename,
   onRetry,
+  onFinishDelete,
   onRequestDelete,
   onAddToChat,
 }: {
   document: LibraryDocument
   onRename: (id: string, title: string) => Promise<void>
   onRetry: (id: string) => Promise<void>
+  onFinishDelete: (id: string) => Promise<void>
   onRequestDelete: (document: LibraryDocument) => void
   onAddToChat: (id: string) => void
 }) {
@@ -66,6 +69,8 @@ export function LibraryDocumentRow({
   const [retryError, setRetryError] = useState<string | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const validationError = editing ? validateTitle(draft) : null
+  const retryable = document.ingestStatus === 'failed' || document.ingestStatus === 'delete_failed'
+  const retryLabel = document.ingestStatus === 'delete_failed' ? 'Retry delete' : 'Retry'
 
   function startRename() {
     setDraft(document.title)
@@ -117,7 +122,9 @@ export function LibraryDocumentRow({
     setRetryError(null)
 
     try {
-      await onRetry(document.id)
+      await (document.ingestStatus === 'delete_failed'
+        ? onFinishDelete(document.id)
+        : onRetry(document.id))
     } catch (caught) {
       setRetryError(caught instanceof Error ? caught.message : 'Couldn’t retry. Try again.')
     } finally {
@@ -208,13 +215,13 @@ export function LibraryDocumentRow({
             >
               Rename
             </DropdownMenuItem>
-            {document.ingestStatus === 'failed' && (
+            {retryable && (
               <DropdownMenuItem
                 disabled={retrying}
                 onSelect={() => void handleRetry()}
                 className="cursor-pointer text-[#1E3145] focus:bg-[#EFF4F8] focus:text-[#0F1E2E]"
               >
-                Retry
+                {retryLabel}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
@@ -248,7 +255,7 @@ export function LibraryDocumentRow({
             Add to chat
           </Button>
         )}
-        {document.ingestStatus === 'failed' && (
+        {retryable && (
           <Button
             type="button"
             variant="ghost"
@@ -258,12 +265,12 @@ export function LibraryDocumentRow({
             className="h-5 gap-1 px-1.5 text-[11px] font-medium text-[#1B3B5C] hover:bg-[#CFDCEA]"
           >
             {retrying ? <Spinner className="size-2.5" /> : <RotateCw className="size-2.5" />}
-            {retrying ? 'Retrying…' : 'Retry'}
+            {retrying ? 'Retrying…' : retryLabel}
           </Button>
         )}
       </div>
 
-      {document.ingestStatus === 'failed' && document.ingestError && (
+      {retryable && document.ingestError && (
         <p className="pl-5.5 text-[11px] leading-snug text-[#B42318]">{document.ingestError}</p>
       )}
 

@@ -1,4 +1,4 @@
-export type IngestStatus = 'ingesting' | 'ready' | 'failed'
+export type IngestStatus = 'ingesting' | 'ready' | 'failed' | 'delete_failed'
 
 export type LibraryDocument = {
   id: string

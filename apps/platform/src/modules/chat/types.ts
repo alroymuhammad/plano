@@ -35,5 +35,5 @@ export type PersistedChatMessage = {
 export type MentionableDocument = {
   id: string
   title: string
-  ingestStatus: 'ingesting' | 'ready' | 'failed'
+  ingestStatus: 'ingesting' | 'ready' | 'failed' | 'delete_failed'
 }

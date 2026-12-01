@@ -3,7 +3,11 @@ import type { MentionableDocument } from '../types'
 
 export type MentionTrigger = { start: number; end: number; query: string }
 
-const STATUS_LABELS = { ingesting: 'Ingesting…', failed: 'Failed' } as const
+const STATUS_LABELS = {
+  ingesting: 'Ingesting…',
+  failed: 'Failed',
+  delete_failed: 'Delete failed',
+} as const
 
 const MAX_MENTION_QUERY_LENGTH = 60
 
