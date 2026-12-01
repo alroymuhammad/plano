@@ -12,7 +12,7 @@ Each package lives in `packages/<name>/` as `package.json` + `index.ts` (add fil
 - Anvia deps live in the package that owns the concern:
   - `agents` — `@anvia/core`, `@anvia/openai` (chat through the gateway, decision 0018; embeddings directly on OpenAI, decision 0026), `@anvia/qdrant` (decision 0020), `@tavily/core` (decision 0009), `@anvia/studio` (dev only)
   - `ui` — `@anvia/react`, `@anvia/react-ui`, `@anvia/client` (decision 0033)
-  - `observability` — `@anvia/otel`, `@anvia/logger`, `@anvia/lens` (decision 0013)
+  - `observability` — `@anvia/lens` (decision 0013). `@anvia/core` is type-only, so it is a devDependency.
   - `db` — `@anvia/memory-drizzle` for agent memory (decision 0011); otherwise `drizzle-orm` + `postgres` (decision 0007)
   - Exception: `apps/api` — `@anvia/server`, `@anvia/client`, to stream agent runs over HTTP (decision 0033)
 - Exception: `ui` is a shadcn package. Code lives in `src/` (managed by the shadcn CLI, excluded from oxfmt/oxlint). Import via deep paths: `@plano/ui/components/<name>`, `@plano/ui/hooks/<name>`, `@plano/ui/lib/utils`, `@plano/ui/globals.css`, and the hand-written chat re-exports `@plano/ui/chat` (`packages/ui/chat.ts`, outside `src/`, linted; decision 0033). Add components with `pnpm dlx shadcn@latest add <name>` from `packages/ui`; don't hand-edit them.

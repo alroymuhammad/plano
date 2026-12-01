@@ -6,9 +6,9 @@
   "main": "index.ts",
   "types": "index.ts",
   "dependencies": {
-    "@anvia/core": "^1.23.0",
-    "@anvia/lens": "^1.3.2",
-    "@anvia/logger": "^1.3.0",
-    "@anvia/otel": "^1.4.2"
+    "@anvia/lens": "^1.3.2"
+  },
+  "devDependencies": {
+    "@anvia/core": "^1.23.0"
   }
 }
