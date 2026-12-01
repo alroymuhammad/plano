@@ -11,6 +11,16 @@ const libraryDocumentColumns = {
   createdAt: document.createdAt,
 }
 
+export class LibraryTransitionError extends Error {
+  documentId: string
+
+  constructor(documentId: string, message: string) {
+    super(message)
+    this.name = 'LibraryTransitionError'
+    this.documentId = documentId
+  }
+}
+
 export function createLibraryStore(db: Db) {
   return {
     async findDocumentByHash(analystId: string, fileHash: string) {
@@ -157,25 +167,41 @@ export function createLibraryStore(db: Db) {
       passages: (typeof passage.$inferInsert)[]
     }) {
       await db.transaction(async (tx) => {
+        const [ingesting] = await tx
+          .update(document)
+          .set({ pageCount: input.pages.length })
+          .where(and(eq(document.id, input.documentId), eq(document.ingestStatus, 'ingesting')))
+          .returning({ id: document.id })
+
+        if (!ingesting) {
+          throw new LibraryTransitionError(
+            input.documentId,
+            `Can't replace content of ${input.documentId}: it isn't ingesting`,
+          )
+        }
+
         await tx.delete(passage).where(eq(passage.documentId, input.documentId))
         await tx.delete(documentPage).where(eq(documentPage.documentId, input.documentId))
 
         if (input.pages.length > 0) await tx.insert(documentPage).values(input.pages)
 
         if (input.passages.length > 0) await tx.insert(passage).values(input.passages)
-
-        await tx
-          .update(document)
-          .set({ pageCount: input.pages.length })
-          .where(eq(document.id, input.documentId))
       })
     },
 
     async markIndexed(documentId: string) {
-      await db
+      const rows = await db
         .update(document)
         .set({ indexedAt: new Date(), ingestStatus: 'ready', ingestError: null })
-        .where(eq(document.id, documentId))
+        .where(and(eq(document.id, documentId), eq(document.ingestStatus, 'ingesting')))
+        .returning({ id: document.id })
+
+      if (rows.length === 0) {
+        throw new LibraryTransitionError(
+          documentId,
+          `Can't mark ${documentId} ready: it isn't ingesting`,
+        )
+      }
     },
 
     async claimFailedForIngest(documentId: string) {
@@ -189,10 +215,25 @@ export function createLibraryStore(db: Db) {
     },
 
     async markFailed(documentId: string, ingestError: string) {
-      await db
+      const rows = await db
         .update(document)
         .set({ ingestStatus: 'failed', ingestError })
         .where(and(eq(document.id, documentId), eq(document.ingestStatus, 'ingesting')))
+        .returning({ id: document.id })
+
+      return rows.length > 0
+    },
+
+    async markDeleteFailed(documentId: string, ingestError: string) {
+      const rows = await db
+        .update(document)
+        .set({ ingestStatus: 'delete_failed', ingestError })
+        .where(
+          and(eq(document.id, documentId), inArray(document.ingestStatus, ['ingesting', 'failed'])),
+        )
+        .returning({ id: document.id })
+
+      return rows.length > 0
     },
 
     async failInterruptedIngestions(ingestError: string) {

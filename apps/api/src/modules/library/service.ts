@@ -7,10 +7,12 @@ import {
   DELETE_INTERRUPTED_ERROR,
   FAILED_INGEST_ERROR,
   INGESTION_CONCURRENCY,
+  INGESTION_TIMEOUT_MS,
   INTERRUPTED_INGEST_ERROR,
   MAX_LIBRARY_DOCUMENTS,
   MAX_LIBRARY_TITLE_LENGTH,
   MAX_UPLOAD_BYTES,
+  TIMED_OUT_INGEST_ERROR,
   type LibraryDocument,
   type UploadResult,
 } from './schema'
@@ -29,34 +31,56 @@ export type DeleteLibraryPassages = (passageIds: string[]) => Promise<void>
 
 export type UpdateLibraryDocumentTitle = (documentId: string, title: string) => Promise<void>
 
+type RemoveResult = { status: 'not_found' | 'vector_delete_failed' | 'deleted' }
+
 type IngestionRunner = {
   enqueue: (documentId: string) => void
   cancel: (documentId: string) => Promise<void>
 }
 
+const TIMED_OUT = Symbol('ingestion timed out')
+
 function createIngestionRunner({
   library,
   ingest,
   concurrency = INGESTION_CONCURRENCY,
+  timeoutMs = INGESTION_TIMEOUT_MS,
 }: {
   library: LibraryStore
   ingest: IngestLibraryDocument
   concurrency?: number
+  timeoutMs?: number
 }): IngestionRunner {
   const queue: string[] = []
   const active = new Map<string, { controller: AbortController; done: Promise<void> }>()
 
+  async function markFailed(documentId: string, message: string) {
+    await library.markFailed(documentId, message).catch((markError) => {
+      console.error(`[library] couldn't mark ${documentId} failed`, markError)
+    })
+  }
+
   async function run(documentId: string, controller: AbortController) {
+    let timer: NodeJS.Timeout | undefined
+    const deadline = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs)
+    })
+
     try {
-      await ingest(documentId, library, controller.signal)
+      const outcome = await Promise.race([ingest(documentId, library, controller.signal), deadline])
+
+      if (outcome === TIMED_OUT) {
+        console.error(`[library] ingestion timed out for ${documentId}`)
+        controller.abort()
+        await markFailed(documentId, TIMED_OUT_INGEST_ERROR)
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error(`[library] ingestion failed for ${documentId}`, error)
-        await library.markFailed(documentId, FAILED_INGEST_ERROR).catch((markError) => {
-          console.error(`[library] couldn't mark ${documentId} failed`, markError)
-        })
+        await markFailed(documentId, FAILED_INGEST_ERROR)
       }
     } finally {
+      clearTimeout(timer)
       active.delete(documentId)
       startNext()
     }
@@ -145,15 +169,28 @@ export function createLibraryService({
   ingest,
   deletePassages,
   updateDocumentTitle,
+  ingestionTimeoutMs,
 }: {
   db: Db
   storageDir: string
   ingest: IngestLibraryDocument
   deletePassages: DeleteLibraryPassages
   updateDocumentTitle: UpdateLibraryDocumentTitle
+  ingestionTimeoutMs?: number
 }) {
   const library = createLibraryStore(db)
-  const runner = createIngestionRunner({ library, ingest })
+  const runner = createIngestionRunner({ library, ingest, timeoutMs: ingestionTimeoutMs })
+  const removals = new Map<string, Promise<RemoveResult>>()
+
+  function enqueueUnlessRemoving(documentId: string) {
+    if (removals.has(documentId)) {
+      return false
+    }
+
+    runner.enqueue(documentId)
+
+    return true
+  }
 
   async function reingestFailed(
     analystId: string,
@@ -164,9 +201,9 @@ export function createLibraryService({
     const claimed = await library.claimFailedForIngest(existing.id)
 
     if (claimed) {
-      runner.enqueue(existing.id)
-
-      return { outcome: 'queued', document: claimed }
+      return enqueueUnlessRemoving(existing.id)
+        ? { outcome: 'queued', document: claimed }
+        : { outcome: 'duplicate', document: claimed }
     }
 
     const current = await library.findDocumentForAnalyst(analystId, existing.id)
@@ -326,21 +363,14 @@ export function createLibraryService({
       return { status: 'conflict' }
     }
 
-    runner.enqueue(documentId)
+    if (!enqueueUnlessRemoving(documentId)) {
+      return { status: 'conflict' }
+    }
 
     return { status: 'queued', document }
   }
 
-  async function remove(
-    analystId: string,
-    documentId: string,
-  ): Promise<{ status: 'not_found' | 'vector_delete_failed' | 'deleted' }> {
-    const existing = await library.findDocumentForAnalyst(analystId, documentId)
-
-    if (!existing) {
-      return { status: 'not_found' }
-    }
-
+  async function finishRemoval(documentId: string, storageUri: string): Promise<RemoveResult> {
     await runner.cancel(documentId)
 
     const passageIds = await library.findPassageIds(documentId)
@@ -350,16 +380,37 @@ export function createLibraryService({
         await deletePassages(passageIds)
       } catch (error) {
         console.error(`[library] vector deletion failed for ${documentId}`, error)
-        await library.markFailed(documentId, DELETE_INTERRUPTED_ERROR)
+        await library.markDeleteFailed(documentId, DELETE_INTERRUPTED_ERROR)
 
         return { status: 'vector_delete_failed' }
       }
     }
 
     await library.deleteDocument(documentId)
-    await rm(fileURLToPath(existing.storageUri), { force: true }).catch(() => {})
+    await rm(fileURLToPath(storageUri), { force: true }).catch(() => {})
 
     return { status: 'deleted' }
+  }
+
+  async function remove(analystId: string, documentId: string): Promise<RemoveResult> {
+    const existing = await library.findDocumentForAnalyst(analystId, documentId)
+
+    if (!existing) {
+      return { status: 'not_found' }
+    }
+
+    const inFlight = removals.get(documentId)
+
+    if (inFlight) {
+      return inFlight
+    }
+
+    const removal = finishRemoval(documentId, existing.storageUri).finally(() => {
+      removals.delete(documentId)
+    })
+    removals.set(documentId, removal)
+
+    return removal
   }
 
   return {

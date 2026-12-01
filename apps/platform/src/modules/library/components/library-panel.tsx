@@ -174,6 +174,7 @@ export function LibraryPanel({
               document={document}
               onRename={rename}
               onRetry={retry}
+              onFinishDelete={remove}
               onRequestDelete={setDeleting}
               onAddToChat={onAddToChat}
             />

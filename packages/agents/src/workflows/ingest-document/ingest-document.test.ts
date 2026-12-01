@@ -448,7 +448,7 @@ describe(
       const once = await ingest(reindexAnalystId)
       assert.ok(!once.skipped)
 
-      await db.$client`update "document" set "indexedAt" = null where "id" = ${once.documentId}`
+      await db.$client`update "document" set "ingestStatus" = 'failed', "ingestError" = 'Interrupted', "indexedAt" = null where "id" = ${once.documentId}`
 
       const twice = await ingest(reindexAnalystId)
       assert.ok(!twice.skipped)

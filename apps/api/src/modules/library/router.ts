@@ -28,6 +28,7 @@ export function createLibraryModule({
   ingest,
   deletePassages,
   updateDocumentTitle,
+  ingestionTimeoutMs,
 }: {
   db: Db
   getSession: GetSession
@@ -35,6 +36,7 @@ export function createLibraryModule({
   ingest: IngestLibraryDocument
   deletePassages: DeleteLibraryPassages
   updateDocumentTitle: UpdateLibraryDocumentTitle
+  ingestionTimeoutMs?: number
 }) {
   const service = createLibraryService({
     db,
@@ -42,6 +44,7 @@ export function createLibraryModule({
     ingest,
     deletePassages,
     updateDocumentTitle,
+    ingestionTimeoutMs,
   })
 
   const router = new Hono<{ Variables: { analystId: string } }>()

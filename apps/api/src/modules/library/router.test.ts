@@ -12,7 +12,7 @@ import {
   updateLibraryDocumentTitle,
   type IngestLibraryDocumentOptions,
 } from '@plano/agents'
-import { createDb, createLibraryStore, schema } from '@plano/db'
+import { createDb, createLibraryStore, LibraryTransitionError, schema } from '@plano/db'
 import { eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { createLibraryModule } from './router'
@@ -20,7 +20,7 @@ import { createLibraryModule } from './router'
 type LibraryDocumentBody = {
   id: string
   title: string
-  ingestStatus: 'ingesting' | 'ready' | 'failed'
+  ingestStatus: 'ingesting' | 'ready' | 'failed' | 'delete_failed'
   ingestError: string | null
   pageCount: number
 }
@@ -384,6 +384,7 @@ describe('library router', () => {
         fileHash: randomUUID(),
         storageUri: 'file:///nonexistent.pdf',
         pageCount: 1,
+        indexedAt: new Date(),
       })
     }
 
@@ -698,7 +699,7 @@ describe('library router', () => {
     await waitFor(async () => (await statusOf(analystA, raceId)) === 'ready')
   })
 
-  it('marks an ingesting document failed when Qdrant deletion returns 503', async () => {
+  it('marks an ingesting document delete_failed when Qdrant deletion returns 503', async () => {
     const id = await queuedId(analystA, pdf('delete-ingesting-503'))
     await waitFor(() => jobs.has(id))
     await attachPassage(id)
@@ -715,8 +716,226 @@ describe('library router', () => {
     }
 
     const item = (await list(analystA)).find((doc) => doc.id === id)
-    assert.equal(item?.ingestStatus, 'failed')
+    assert.equal(item?.ingestStatus, 'delete_failed')
     assert.match(item?.ingestError ?? '', /Delete didn’t finish/)
+  })
+
+  it('finishes the delete instead of re-ingesting when a delete_failed row is retried or deleted again', async () => {
+    const id = await queuedId(analystA, pdf('delete-retry'))
+    await attachPassage(id)
+
+    onDeletePassages = async () => {
+      throw new Error('Qdrant unavailable')
+    }
+
+    try {
+      assert.equal((await remove(analystA, id)).status, 503)
+    } finally {
+      onDeletePassages = null
+    }
+
+    assert.equal(await statusOf(analystA, id), 'delete_failed')
+    assert.equal((await retry(analystA, id)).status, 409)
+    assert.equal(jobs.has(id), false)
+    assert.equal(await statusOf(analystA, id), 'delete_failed')
+
+    const [again] = await uploadResults(analystA, [pdf('delete-retry')])
+    assert.equal(again.outcome, 'duplicate')
+    assert.equal(jobs.has(id), false)
+
+    assert.equal((await remove(analystA, id)).status, 200)
+    assert.equal(await library.findDocument(id), null)
+    assert.deepEqual(await library.findPassageIds(id), [])
+  })
+
+  it('marks a failed row delete_failed when its vector delete fails', async () => {
+    const id = await queuedId(analystA, pdf('delete-failed-from-failed'))
+    await attachPassage(id)
+    await failJob(id)
+    await waitFor(async () => (await statusOf(analystA, id)) === 'failed')
+
+    onDeletePassages = async () => {
+      throw new Error('Qdrant unavailable')
+    }
+
+    try {
+      assert.equal((await remove(analystA, id)).status, 503)
+    } finally {
+      onDeletePassages = null
+    }
+
+    assert.equal(await statusOf(analystA, id), 'delete_failed')
+    assert.equal((await remove(analystA, id)).status, 200)
+  })
+
+  it('refuses to re-ingest a failed row while its removal is running, so no orphan points appear', async () => {
+    const id = await queuedId(analystA, pdf('remove-vs-retry'))
+    await attachPassage(id)
+    await failJob(id)
+    await waitFor(async () => (await statusOf(analystA, id)) === 'failed')
+
+    let releaseDelete: () => void = () => {}
+    let deleteStarted: () => void = () => {}
+    const started = new Promise<void>((resolve) => {
+      deleteStarted = resolve
+    })
+    onDeletePassages = async () => {
+      deleteStarted()
+      await new Promise<void>((resolve) => {
+        releaseDelete = resolve
+      })
+    }
+
+    try {
+      const removal = remove(analystA, id)
+      await started
+
+      assert.equal((await retry(analystA, id)).status, 409)
+      const [reupload] = await uploadResults(analystA, [pdf('remove-vs-retry')])
+      assert.equal(reupload.outcome, 'duplicate')
+      assert.equal(jobs.has(id), false)
+
+      releaseDelete()
+      assert.equal((await removal).status, 200)
+    } finally {
+      onDeletePassages = null
+    }
+
+    assert.equal(await library.findDocument(id), null)
+    assert.equal(jobs.has(id), false)
+  })
+
+  it('guards store transitions on the current status', async () => {
+    const id = await queuedId(analystA, pdf('guarded-transitions'))
+    await attachPassage(id)
+
+    assert.equal(await library.markFailed(id, 'boom'), true)
+    assert.equal(await library.markFailed(id, 'again'), false)
+
+    await assert.rejects(library.markIndexed(id), LibraryTransitionError)
+    await assert.rejects(attachPassage(id, 1), LibraryTransitionError)
+    assert.equal(await statusOf(analystA, id), 'failed')
+    assert.deepEqual(await library.findPassageIds(id), [`${id}:0`])
+
+    assert.ok(await library.claimFailedForIngest(id))
+    await library.markIndexed(id)
+    assert.equal(await statusOf(analystA, id), 'ready')
+
+    await assert.rejects(library.markIndexed(id), LibraryTransitionError)
+    await assert.rejects(attachPassage(id, 1), LibraryTransitionError)
+    assert.equal(await library.markFailed(id, 'late'), false)
+    assert.equal(await library.markDeleteFailed(id, 'late'), false)
+    assert.equal(await statusOf(analystA, id), 'ready')
+    assert.deepEqual(await library.findPassageIds(id), [`${id}:0`])
+
+    await failJob(id)
+    assert.equal(await statusOf(analystA, id), 'ready')
+  })
+
+  it('lets the database reject status, error and indexedAt combinations that make no sense', async () => {
+    const row = (overrides: Partial<Parameters<typeof library.insertDocument>[0]>) => ({
+      id: randomUUID(),
+      analystId: analystB,
+      title: 'Check',
+      type: 'Dokumen',
+      area: 'Kota Surabaya',
+      fileHash: randomUUID(),
+      storageUri: 'file:///nonexistent.pdf',
+      pageCount: 0,
+      ...overrides,
+    })
+    const illegal = [
+      { ingestStatus: 'ready' as const },
+      { ingestStatus: 'ready' as const, indexedAt: new Date(), ingestError: 'x' },
+      { ingestStatus: 'failed' as const, ingestError: null },
+      { ingestStatus: 'failed' as const, ingestError: 'x', indexedAt: new Date() },
+      { ingestStatus: 'delete_failed' as const, ingestError: null },
+      { ingestStatus: 'ingesting' as const, indexedAt: new Date() },
+      { ingestStatus: 'ingesting' as const, ingestError: 'x' },
+    ]
+
+    for (const overrides of illegal) {
+      await assert.rejects(library.insertDocument(row(overrides)))
+    }
+
+    await library.insertDocument(row({ ingestStatus: 'delete_failed', ingestError: 'x' }))
+  })
+})
+
+describe('library ingestion timeout', () => {
+  const db = createDb(process.env.DATABASE_URL!)
+  const analystId = randomUUID()
+  const signals = new Map<string, AbortSignal>()
+  let storageDir: string
+  let app: Hono
+
+  before(async () => {
+    storageDir = await mkdtemp(join(tmpdir(), 'plano-library-timeout-'))
+    const libraryModule = createLibraryModule({
+      db,
+      storageDir,
+      ingestionTimeoutMs: 150,
+      ingest: (documentId, _store, signal) => {
+        signals.set(documentId, signal)
+
+        return new Promise<void>(() => {})
+      },
+      deletePassages: async () => {},
+      updateDocumentTitle: async () => {},
+      getSession: async (headers) => {
+        const id = headers.get('x-test-analyst')
+
+        return id ? { user: { id } } : null
+      },
+    })
+    app = new Hono().route('/library', libraryModule.router)
+    await db
+      .insert(schema.user)
+      .values({ id: analystId, name: `Analyst ${analystId}`, email: `${analystId}@test.plano` })
+  })
+
+  after(async () => {
+    await db.delete(schema.document).where(eq(schema.document.analystId, analystId))
+    await db.delete(schema.user).where(eq(schema.user.id, analystId))
+    await db.$client.end()
+    await rm(storageDir, { recursive: true, force: true })
+  })
+
+  it('fails a hung ingestion, aborts it, and frees the slot for the queued ones', async () => {
+    const body = new FormData()
+
+    for (const label of ['hung-1', 'hung-2', 'hung-3']) {
+      body.append('files', pdf(label))
+    }
+
+    const headers = new Headers({ 'x-test-analyst': analystId })
+    const response = await app.request('/library/upload', { method: 'POST', headers, body })
+    assert.equal(response.status, 202)
+
+    const listDocuments = async () => {
+      const listed = await app.request('/library', { headers })
+
+      return ((await listed.json()) as { documents: LibraryDocumentBody[] }).documents
+    }
+
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const documents = await listDocuments()
+
+      if (documents.length === 3 && documents.every((item) => item.ingestStatus === 'failed')) {
+        break
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    const documents = await listDocuments()
+    assert.equal(documents.length, 3)
+
+    for (const item of documents) {
+      assert.equal(item.ingestStatus, 'failed')
+      assert.equal(item.ingestError, 'Processing this PDF took too long — retry')
+      assert.equal(signals.get(item.id)?.aborted, true)
+    }
   })
 })
 
@@ -883,7 +1102,7 @@ describe('library module end-to-end with ingestLibraryDocument', () => {
     const listAfter503 = await app.request('/library', { headers })
     const { documents } = (await listAfter503.json()) as { documents: LibraryDocumentBody[] }
     const rowAfter503 = documents.find((doc) => doc.id === documentId)
-    assert.equal(rowAfter503?.ingestStatus, 'failed')
+    assert.equal(rowAfter503?.ingestStatus, 'delete_failed')
     assert.match(rowAfter503?.ingestError ?? '', /Delete didn’t finish/)
 
     failDeletePassages = false

@@ -8,8 +8,10 @@ import { z } from 'zod'
 
 export { MAX_LIBRARY_DOCUMENTS, MAX_LIBRARY_TITLE_LENGTH, MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES }
 export const INGESTION_CONCURRENCY = 2
+export const INGESTION_TIMEOUT_MS = 20 * 60 * 1000
 export const INTERRUPTED_INGEST_ERROR = 'Interrupted by server restart — retry'
 export const FAILED_INGEST_ERROR = 'Couldn’t process this PDF — retry'
+export const TIMED_OUT_INGEST_ERROR = 'Processing this PDF took too long — retry'
 export const DELETE_INTERRUPTED_ERROR = 'Delete didn’t finish — try again'
 
 const uploadFile = z.instanceof(File)
@@ -39,7 +41,7 @@ export const renameLibraryDocumentInput = z.object({
 export const libraryDocument = z.object({
   id: z.string(),
   title: z.string(),
-  ingestStatus: z.enum(['ingesting', 'ready', 'failed']),
+  ingestStatus: z.enum(['ingesting', 'ready', 'failed', 'delete_failed']),
   ingestError: z.string().nullable(),
   pageCount: z.number(),
   createdAt: z.date(),
