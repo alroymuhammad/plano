@@ -1,5 +1,10 @@
 import { EvalOutcome } from '@anvia/core/evals'
-import { appendUniqueChatSources, type ChatSource, parseLibraryPassageSource } from '@plano/shared'
+import {
+  citationRefs,
+  citedLibrarySources,
+  type LibraryChatSource,
+  parseLibraryPassageSource,
+} from '@plano/shared'
 import type { SearchLibraryPassage } from '../../types'
 import { evalTypes, type LibraryChatRun, type ReplyLanguage } from './cases'
 import { FIXTURE_DOCUMENTS, type FixtureSpec } from './fixture'
@@ -338,19 +343,64 @@ export const replyLanguage = evalTypes.defineMetric({
 })
 
 export function countLibraryCitations(run: LibraryChatRun): number {
-  const sources: ChatSource[] = []
-  const seen = new Set<string>()
-
-  for (const passage of retrievedPassages(run)) {
+  const retrieved = retrievedPassages(run).flatMap((passage): LibraryChatSource[] => {
     const source = parseLibraryPassageSource(passage)
 
-    if (source) {
-      appendUniqueChatSources(sources, seen, [source])
-    }
-  }
+    return source ? [source] : []
+  })
 
-  return sources.length
+  return citedLibrarySources(run.answer, retrieved).length
 }
+
+function quotesRetrievedText(paragraph: string, passageTexts: string[]): boolean {
+  return extractQuotedSpans(paragraph).some((span) =>
+    passageTexts.some((passageText) => passageText.includes(span)),
+  )
+}
+
+export const citedIdsValid = evalTypes.defineMetric({
+  name: 'cited-ids-valid',
+  dataType: 'BOOLEAN',
+  required: false,
+  evaluate: ({ output }) => {
+    if (output.error) {
+      return EvalOutcome.fail(false, { comment: output.error })
+    }
+
+    const passages = retrievedPassages(output)
+    const retrievedRefs = new Set(passages.map((passage) => passage.ref))
+    const passageTexts = passages.map((passage) =>
+      normalizeWhitespace(`${passage.heading} ${passage.quote}`),
+    )
+    const problems: string[] = []
+    const unknown = citationRefs(output.answer).filter((ref) => !retrievedRefs.has(ref))
+
+    if (unknown.length > 0) {
+      problems.push(
+        `markers with no retrieved Passage: ${unknown.map((ref) => `[${ref}]`).join(' ')}`,
+      )
+    }
+
+    const unmarked = output.answer
+      .split(/\n\s*\n/)
+      .filter(
+        (paragraph) =>
+          citationRefs(paragraph).length === 0 && quotesRetrievedText(paragraph, passageTexts),
+      )
+
+    if (unmarked.length > 0) {
+      problems.push(
+        `quoted claims without a marker: ${unmarked.map((paragraph) => `"${normalizeWhitespace(paragraph).slice(0, 80)}"`).join('; ')}`,
+      )
+    }
+
+    if (problems.length === 0) {
+      return EvalOutcome.pass(true)
+    }
+
+    return EvalOutcome.fail(false, { comment: problems.join('; ') })
+  },
+})
 
 export const citationsPerAnswer = evalTypes.defineMetric({
   name: 'citations-per-answer',
@@ -374,5 +424,6 @@ export const deterministicMetrics = [
   scopeRespected,
   noFabrication,
   replyLanguage,
+  citedIdsValid,
   citationsPerAnswer,
 ]

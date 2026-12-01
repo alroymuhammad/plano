@@ -5,6 +5,7 @@ import type { SearchLibraryPassage } from '../../types'
 import type { LibraryChatCaseInput, LibraryChatExpected, LibraryChatRun } from './cases'
 import {
   citationsPerAnswer,
+  citedIdsValid,
   exactFigures,
   noFabrication,
   quoteVerbatim,
@@ -585,55 +586,98 @@ describe('library-chat deterministic metrics', () => {
 
   describe('citations-per-answer', () => {
     const testCase = makeCase({ category: 'faithfulness', shouldSearch: true })
+    const first = makePassage({ passageId: `${PERWALI_DOC_ID}:1`, ref: 1, quote: 'alpha' })
+    const second = makePassage({
+      passageId: `${PERWALI_DOC_ID}:2`,
+      ref: 2,
+      quote: 'beta',
+      pageStart: 11,
+      pageEnd: 11,
+    })
+    const third = makePassage({
+      passageId: `${PERWALI_DOC_ID}:3`,
+      ref: 3,
+      quote: 'gamma',
+      pageStart: 12,
+      pageEnd: 12,
+    })
+    const searchCalls = [
+      { query: 'a', passages: [first, second] },
+      { query: 'b', passages: [{ ...second, score: 0.5 }, third] },
+    ]
 
-    it('counts every returned Passage across all searchLibrary calls', async () => {
-      const first = makePassage({ passageId: `${PERWALI_DOC_ID}:1`, quote: 'alpha' })
-      const second = makePassage({
-        passageId: `${PERWALI_DOC_ID}:2`,
-        quote: 'beta',
-        pageStart: 11,
-        pageEnd: 11,
-      })
-      const third = makePassage({
-        passageId: `${PERWALI_DOC_ID}:3`,
-        quote: 'gamma',
-        pageStart: 12,
-        pageEnd: 12,
-      })
-      const output = makeRun({
-        answer: 'jawaban',
-        searchCalls: [
-          { query: 'a', passages: [first, second] },
-          { query: 'b', passages: [third] },
-        ],
-      })
+    it('counts only the retrieved Passages the answer cites, each once', async () => {
+      const output = makeRun({ answer: 'Satu [3]. Dua [1][3]. Lagi [3].', searchCalls })
 
       const outcome = await citationsPerAnswer.evaluate(metricArgs(testCase, output))
 
       assert.equal(outcome.outcome, 'pass')
-      assert.equal(outcome.score, 3)
+      assert.equal(outcome.score, 2)
     })
 
-    it('counts a Passage returned by two searches once', async () => {
-      const passage = makePassage()
-      const output = makeRun({
-        searchCalls: [
-          { query: 'a', passages: [passage] },
-          { query: 'b', passages: [{ ...passage, score: 0.5 }] },
-        ],
-      })
+    it('ignores markers that point to no retrieved Passage', async () => {
+      const output = makeRun({ answer: 'Satu [2]. Dua [7].', searchCalls })
 
       const outcome = await citationsPerAnswer.evaluate(metricArgs(testCase, output))
 
       assert.equal(outcome.score, 1)
     })
 
-    it('is zero when nothing was retrieved', async () => {
+    it('is zero for an answer without markers, however much was retrieved', async () => {
       const outcome = await citationsPerAnswer.evaluate(
-        metricArgs(testCase, makeRun({ searchCalls: [{ query: 'a', passages: [], error: 'x' }] })),
+        metricArgs(testCase, makeRun({ answer: 'Tidak ada di Library.', searchCalls })),
       )
 
       assert.equal(outcome.score, 0)
+    })
+  })
+
+  describe('cited-ids-valid', () => {
+    const testCase = makeCase({ category: 'faithfulness', shouldSearch: true })
+    const searchCalls = [{ query: 'gsb', passages: [makePassage()] }]
+    const quote = '"dikecualikan dari ketentuan GSB yang tercantum pada KRK/rencana tapak"'
+
+    it('passes when every quoted claim carries a marker for a retrieved Passage', async () => {
+      const output = makeRun({
+        answer: `Pasal 3 ayat (3) hlm. 10: bangunan penunjang dapat ${quote} [1].\n\nIni interpretasi saya.`,
+        searchCalls,
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'pass')
+    })
+
+    it('fails on a marker for a Passage not retrieved in the turn', async () => {
+      const output = makeRun({ answer: `Pasal 3: ${quote} [1][2].`, searchCalls })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'fail')
+      assert.match(outcome.comment ?? '', /\[2\]/)
+    })
+
+    it('fails on a quoted claim from a retrieved Passage with no marker in its paragraph', async () => {
+      const output = makeRun({
+        answer: `Pasal 3: ${quote}.\n\nKetentuan lain [1].`,
+        searchCalls,
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'fail')
+      assert.match(outcome.comment ?? '', /without a marker/)
+    })
+
+    it('does not treat a quoted term from the question as a claim', async () => {
+      const output = makeRun({
+        answer: 'Library tidak memuat ketentuan "ruko" untuk blok itu.',
+        searchCalls,
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'pass')
     })
   })
 })
