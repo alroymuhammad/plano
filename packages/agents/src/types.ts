@@ -172,6 +172,11 @@ export type PassageMetadata = {
   pageEnd: number
 }
 
+export type PassagePayload = PassageMetadata & {
+  topics?: PassageTopic[]
+  tags?: string[]
+}
+
 export type SearchLibraryPassage = {
   passageId: string
   ref: number
