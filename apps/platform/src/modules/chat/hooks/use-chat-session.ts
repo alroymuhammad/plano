@@ -173,6 +173,17 @@ export function useChatSession({
     },
   })
   const { setMessages, status, error: chatError } = chat
+  const [recoveredError, setRecoveredError] = useState<unknown>(null)
+
+  if (status === 'error' && chatError !== recoveredError) {
+    setRecoveredError(chatError)
+    const index = lastUserIndex(chat.messages)
+
+    if (index !== -1) {
+      const failed = messageText(chat.messages[index])
+      setDraft((current) => current || failed)
+    }
+  }
 
   useEffect(() => {
     if (status !== 'error') {
@@ -183,16 +194,7 @@ export function useChatSession({
       notifyUnauthorized()
     }
 
-    setMessages((messages) => {
-      const index = lastUserIndex(messages)
-
-      if (index !== -1) {
-        const failed = messageText(messages[index])
-        setDraft((current) => current || failed)
-      }
-
-      return withoutPartialReply(messages)
-    })
+    setMessages(withoutPartialReply)
   }, [status, chatError, setMessages])
 
   const stop = useCallback(() => {
