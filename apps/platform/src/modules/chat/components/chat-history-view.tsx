@@ -22,45 +22,11 @@ import { Skeleton } from '@plano/ui/components/skeleton'
 import { ChevronLeft, MoreHorizontal, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { SESSION_EXPIRED_MESSAGE } from '../../../lib/api'
+import { formatUpdatedAt } from '../../../lib/format'
 import { MAX_THREAD_TITLE_LENGTH, isUnauthorized } from '../client'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
 import type { ChatThread } from '../types'
 import { ChatAlert } from './chat-alert'
-
-const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
-
-function formatUpdatedAt(iso: string): string {
-  const updated = new Date(iso)
-  const minutes = Math.round((Date.now() - updated.getTime()) / 60_000)
-
-  if (minutes < 1) {
-    return 'Just now'
-  }
-
-  if (minutes < 60) {
-    return relativeTime.format(-minutes, 'minute')
-  }
-
-  const hours = Math.round(minutes / 60)
-
-  if (hours < 24) {
-    return relativeTime.format(-hours, 'hour')
-  }
-
-  const days = Math.round(hours / 24)
-
-  if (days < 7) {
-    return relativeTime.format(-days, 'day')
-  }
-
-  const sameYear = updated.getFullYear() === new Date().getFullYear()
-
-  if (sameYear) {
-    return updated.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  }
-
-  return updated.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-}
 
 function DeleteThreadDialog({
   thread,
