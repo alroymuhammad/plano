@@ -1,13 +1,12 @@
 import { generateCompletion } from '@anvia/core'
-import { Pipeline, type PipelineRunObserver } from '@anvia/core/pipeline'
+import { Pipeline } from '@anvia/core/pipeline'
 import { runAgent } from '../../core'
 import { createWebSearchTool } from '../../tools/web-search'
-import { searchWeb } from '../../tools/web-search/service'
+import { searchWebWithSources } from '../../tools/web-search/service'
 import { z } from 'zod'
 import {
   type DocumentsResult,
   DocumentsResultSchema,
-  FIND_DOCUMENTS_STAGES,
   FindDocumentsInputSchema,
   type FindDocumentsOptions,
   type RulePlan,
@@ -36,27 +35,8 @@ function ruleName(rule: RulePlan['rules'][number]) {
   return parts.filter(Boolean).join(' ')
 }
 
-export function createStageObserver(
-  onStage: FindDocumentsOptions['onStage'],
-): PipelineRunObserver | undefined {
-  if (!onStage) {
-    return undefined
-  }
-
-  return {
-    onEvent: (event) => {
-      const stage = FIND_DOCUMENTS_STAGES.find((id) => id === event.node.id)
-
-      if (event.type === 'stage_started' && stage) {
-        onStage(stage)
-      }
-    },
-  }
-}
-
 export function createFindDocumentsPipeline(options: FindDocumentsOptions = {}) {
   const searchPipeline = createSearchPipeline(options)
-  const observer = createStageObserver(options.onStage)
 
   return new Pipeline({
     id: 'find-documents',
@@ -67,6 +47,8 @@ export function createFindDocumentsPipeline(options: FindDocumentsOptions = {}) 
     .step({
       id: 'scope',
       run: async ({ input, abortSignal }) => {
+        options.onStage?.('scope')
+
         const result = await generateCompletion({
           model: getModel(),
           abortSignal,
@@ -94,7 +76,6 @@ export function createFindDocumentsPipeline(options: FindDocumentsOptions = {}) 
         const { output } = await searchPipeline.run({
           input: { request: input.request },
           abortSignal,
-          observer,
         })
 
         return output
@@ -112,6 +93,8 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     .step({
       id: 'clarify',
       run: async ({ input, abortSignal }) => {
+        options.onStage?.('clarify')
+
         const rules = await runAgent({
           abortSignal,
           prompt: input.request,
@@ -125,6 +108,8 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     .step({
       id: 'plan',
       run: async ({ input, abortSignal }) => {
+        options.onStage?.('plan')
+
         const result = await generateCompletion({
           model: getModel(),
           abortSignal,
@@ -143,6 +128,8 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     .step({
       id: 'queries',
       run: ({ input }) => {
+        options.onStage?.('queries')
+
         const queries = input.plan.rules.map(ruleName)
 
         return { ...input, queries }
@@ -151,10 +138,12 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     .step({
       id: 'search',
       run: async ({ input, abortSignal }) => {
+        options.onStage?.('search')
+
         const found = await Promise.all(
           input.queries.map(async (query) => {
             abortSignal?.throwIfAborted()
-            const results = await searchWeb(query).catch((error: Error) => {
+            const { text: results } = await searchWebWithSources(query).catch((error: Error) => {
               throw new Error(`search feat is unable to proceed due to ${error.message}`)
             })
             return `## ${query}\n${results}`
@@ -167,6 +156,8 @@ function createSearchPipeline(options: FindDocumentsOptions) {
     .step({
       id: 'answer',
       run: async ({ input, abortSignal }) => {
+        options.onStage?.('answer')
+
         const result = await generateCompletion({
           model: getModel(),
           abortSignal,

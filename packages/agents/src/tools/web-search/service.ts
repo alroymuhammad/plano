@@ -39,8 +39,3 @@ export async function searchWebWithSources(query: string): Promise<WebSearchResu
 
   return { text, sources }
 }
-
-export async function searchWeb(query: string) {
-  const { text } = await searchWebWithSources(query)
-  return text
-}

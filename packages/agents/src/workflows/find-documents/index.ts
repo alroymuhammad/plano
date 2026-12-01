@@ -1,5 +1,5 @@
 import type { DocumentsResult, FindDocumentsOptions } from '../../types'
-import { createFindDocumentsPipeline, createStageObserver } from './pipeline'
+import { createFindDocumentsPipeline } from './pipeline'
 
 export async function findDocuments(
   findDocumentPrompt: string,
@@ -8,7 +8,6 @@ export async function findDocuments(
   const { output } = await createFindDocumentsPipeline(options).run({
     input: { findDocumentPrompt },
     abortSignal: options.signal,
-    observer: createStageObserver(options.onStage),
   })
 
   return output
