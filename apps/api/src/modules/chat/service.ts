@@ -26,6 +26,7 @@ import {
   type ChatTurnInput,
   type DocumentContext,
   type LibraryChatSource,
+  type StoredTurn,
   type WebChatSource,
 } from './schema'
 
@@ -54,6 +55,16 @@ function ownedBy(analystId: string, id: string) {
 export type MemoryStore = ReturnType<typeof createMemoryStore>
 
 export type AgentEvents = Parameters<typeof agentToClientStream>[0]['events']
+
+type AgentEvent = AgentEvents extends AsyncIterable<infer E> ? E : never
+
+const noUsage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  totalTokens: 0,
+  cachedInputTokens: 0,
+  cacheCreationInputTokens: 0,
+}
 
 export type RunChatTools = ChatToolsInput & { libraryScope?: LibraryScope }
 
@@ -152,7 +163,7 @@ export async function resolveLibraryScope(
     librarySearch,
     libraryDocumentIds = [],
   }: { librarySearch: boolean; libraryDocumentIds?: string[] },
-): Promise<{ status: 'unusable' } | { status: 'ok'; scope?: LibraryScope }> {
+): Promise<{ status: 'unusable'; documentIds: string[] } | { status: 'ok'; scope?: LibraryScope }> {
   const library = createLibraryStore(db)
 
   if (libraryDocumentIds.length > 0) {
@@ -161,7 +172,10 @@ export async function resolveLibraryScope(
     const mentionedDocuments = libraryDocumentIds.flatMap((id) => byId.get(id) ?? [])
 
     if (mentionedDocuments.length !== libraryDocumentIds.length) {
-      return { status: 'unusable' }
+      return {
+        status: 'unusable',
+        documentIds: libraryDocumentIds.filter((id) => !byId.has(id)),
+      }
     }
 
     return { status: 'ok', scope: { documentIds: libraryDocumentIds, mentionedDocuments } }
@@ -177,6 +191,29 @@ export async function resolveLibraryScope(
     status: 'ok',
     scope: { documentIds: ready.map((document) => document.id), mentionedDocuments: [] },
   }
+}
+
+function assistantMessageId(turnId: string) {
+  return `${turnId}:reply`
+}
+
+export async function findStoredTurn(
+  db: Db,
+  analystId: string,
+  turnId: string,
+): Promise<StoredTurn | null> {
+  const [row] = await db
+    .select({
+      threadId: chatThread.id,
+      title: chatThread.title,
+      reply: chatMessage.content,
+      sources: chatMessage.sources,
+    })
+    .from(chatMessage)
+    .innerJoin(chatThread, eq(chatThread.id, chatMessage.threadId))
+    .where(and(eq(chatThread.analystId, analystId), eq(chatMessage.id, assistantMessageId(turnId))))
+
+  return row ?? null
 }
 
 export function listThreads(db: Db, analystId: string): Promise<ChatThread[]> {
@@ -255,7 +292,13 @@ async function persistCompletedTurn(
   db: Db,
   analystId: string,
   thread: ChatThreadRef,
-  turn: { message: string; reply: string; sources: ChatSource[] | null; startedAt: Date },
+  turn: {
+    id?: string
+    message: string
+    reply: string
+    sources: ChatSource[] | null
+    startedAt: Date
+  },
 ) {
   await db.transaction(async (tx) => {
     if (thread.isNew) {
@@ -274,14 +317,14 @@ async function persistCompletedTurn(
 
     await tx.insert(chatMessage).values([
       {
-        id: randomUUID(),
+        id: turn.id ?? randomUUID(),
         threadId: thread.id,
         role: 'user',
         content: turn.message,
         createdAt: turn.startedAt,
       },
       {
-        id: randomUUID(),
+        id: turn.id ? assistantMessageId(turn.id) : randomUUID(),
         threadId: thread.id,
         role: 'assistant',
         content: turn.reply,
@@ -340,6 +383,11 @@ export function buildAgentPrompt(
   return [...blocks, message].join('\n')
 }
 
+async function* storedReplyEvents(reply: string): AgentEvents {
+  yield { type: 'text_delta', turn: 1, delta: reply } as AgentEvent
+  yield { type: 'response', text: reply, output: reply, usage: noUsage } as AgentEvent
+}
+
 export type ChatDeps = {
   db: Db
   memoryStore: MemoryStore
@@ -351,6 +399,8 @@ export async function* streamChatTurn(
   {
     analystId,
     thread,
+    turnId,
+    stored,
     message,
     tools,
     documentContext,
@@ -359,6 +409,8 @@ export async function* streamChatTurn(
   }: {
     analystId: string
     thread: ChatThreadRef
+    turnId?: string | undefined
+    stored?: StoredTurn | undefined
     message: string
     tools: ChatToolsInput
     documentContext?: DocumentContext
@@ -377,18 +429,21 @@ export async function* streamChatTurn(
   const webSources: ChatSource[] = []
   const seenWebSources = new Set<string>()
   const retrievedLibrarySources: LibraryChatSource[] = []
+  const agentEvents = stored
+    ? storedReplyEvents(stored.reply)
+    : runChatAgent({
+        prompt: buildAgentPrompt(message, {
+          documentContext,
+          mentionedDocuments: libraryScope?.mentionedDocuments,
+        }),
+        tools: agentTools,
+        memory: memoryStore,
+        session: { sessionId: thread.id, userId: analystId },
+        abortSignal,
+        compaction: DEFAULT_COMPACTION,
+      })
   const events = agentToClientStream({
-    events: runChatAgent({
-      prompt: buildAgentPrompt(message, {
-        documentContext,
-        mentionedDocuments: libraryScope?.mentionedDocuments,
-      }),
-      tools: agentTools,
-      memory: memoryStore,
-      session: { sessionId: thread.id, userId: analystId },
-      abortSignal,
-      compaction: DEFAULT_COMPACTION,
-    }),
+    events: agentEvents,
     mapError: (error) => {
       if (!abortSignal.aborted) {
         console.error('chat turn failed', error)
@@ -419,24 +474,29 @@ export async function* streamChatTurn(
     }
 
     const reply = event.text ?? ''
-    const sources = [...citedLibrarySources(reply, retrievedLibrarySources), ...webSources]
+    const sources = stored
+      ? (stored.sources ?? [])
+      : [...citedLibrarySources(reply, retrievedLibrarySources), ...webSources]
 
-    try {
-      await persistCompletedTurn(db, analystId, thread, {
-        message,
-        reply,
-        sources: sources.length > 0 ? sources : null,
-        startedAt,
-      })
-    } catch (error) {
-      console.error('chat turn could not be saved', error)
-      yield {
-        runId: event.runId,
-        type: 'error',
-        error: STREAM_ERROR,
+    if (!stored) {
+      try {
+        await persistCompletedTurn(db, analystId, thread, {
+          id: turnId,
+          message,
+          reply,
+          sources: sources.length > 0 ? sources : null,
+          startedAt,
+        })
+      } catch (error) {
+        console.error('chat turn could not be saved', error)
+        yield {
+          runId: event.runId,
+          type: 'error',
+          error: STREAM_ERROR,
+        }
+        yield { runId: event.runId, type: 'run_end', status: 'error' }
+        return
       }
-      yield { runId: event.runId, type: 'run_end', status: 'error' }
-      return
     }
 
     yield {

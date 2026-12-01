@@ -28,6 +28,7 @@ export const documentContextInput = z.object({
 })
 
 export const chatTurnInput = z.object({
+  turnId: z.uuid().optional(),
   threadId: z.string().min(1).optional(),
   message: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
   tools: chatToolsInput.default({ webSearch: true, librarySearch: false }),
@@ -63,6 +64,13 @@ export type ChatMessage = {
   content: string
   sources: ChatSource[] | null
   createdAt: Date
+}
+
+export type StoredTurn = {
+  threadId: string
+  title: string
+  reply: string
+  sources: ChatSource[] | null
 }
 
 export type ChatThreadRef = { id: string; title: string; isNew: boolean }

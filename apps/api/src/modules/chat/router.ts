@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception'
 import { chatTurnInput, renameThreadInput, threadIdParam } from './schema'
 import {
   deleteThread,
+  findStoredTurn,
   getThreadWithMessages,
   listThreads,
   renameThread,
@@ -71,26 +72,49 @@ export function createChatRouter({ getSession, ...deps }: ChatDeps & { getSessio
     })
     .post('/messages', zValidator('json', chatTurnInput), async (c) => {
       const input = c.req.valid('json')
+      const stored = input.turnId ? await findStoredTurn(db, c.var.analystId, input.turnId) : null
+
+      if (stored) {
+        const events = streamChatTurn(deps, {
+          analystId: c.var.analystId,
+          thread: { id: stored.threadId, title: stored.title, isNew: false },
+          stored,
+          message: input.message,
+          tools: input.tools,
+          abortSignal: c.req.raw.signal,
+        })
+
+        return createClientStreamResponse({ events, format: 'sse' })
+      }
+
       const library = await resolveLibraryScope(db, c.var.analystId, {
         librarySearch: input.tools.librarySearch,
         libraryDocumentIds: input.libraryDocumentIds,
       })
 
       if (library.status === 'unusable') {
+        const error = 'Library Documents are missing, not ready, or no longer in your Library'
+
         throw new HTTPException(400, {
-          message: 'Library Documents are missing, not ready, or no longer in your Library',
+          res: c.json(
+            { error, code: 'library_documents_unavailable', documentIds: library.documentIds },
+            400,
+          ),
         })
       }
 
       const thread = await resolveThread(db, c.var.analystId, input)
 
       if (!thread) {
-        throw new HTTPException(404, { message: 'Chat Thread not found' })
+        throw new HTTPException(404, {
+          res: c.json({ error: 'Chat Thread not found', code: 'thread_not_found' }, 404),
+        })
       }
 
       const events = streamChatTurn(deps, {
         analystId: c.var.analystId,
         thread,
+        turnId: input.turnId,
         message: input.message,
         tools: input.tools,
         documentContext: input.documentContext,
