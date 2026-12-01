@@ -50,19 +50,20 @@ export const chatThreadSchema = z.object({
   updatedAt: z.date(),
 })
 
+export const chatMessageSchema = z.object({
+  id: z.string(),
+  threadId: z.string(),
+  role: z.enum(['user', 'assistant']),
+  content: z.string(),
+  sources: z.custom<ChatSource[]>().nullable(),
+  createdAt: z.date(),
+})
+
 export type ChatToolsInput = z.infer<typeof chatToolsInput>
 export type DocumentContext = z.infer<typeof documentContextInput>
 export type ChatTurnInput = z.infer<typeof chatTurnInput>
 export type RenameThreadInput = z.infer<typeof renameThreadInput>
 export type ChatThread = z.infer<typeof chatThreadSchema>
-
-export type ChatMessage = {
-  id: string
-  threadId: string
-  role: 'user' | 'assistant'
-  content: string
-  sources: ChatSource[] | null
-  createdAt: Date
-}
+export type ChatMessage = z.infer<typeof chatMessageSchema>
 
 export type ChatThreadRef = { id: string; title: string; isNew: boolean }
