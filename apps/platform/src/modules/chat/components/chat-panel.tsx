@@ -209,40 +209,37 @@ function ThreadSkeletons() {
 export function ChatPanel({
   session,
   threads,
-  view: controlledView,
+  view,
   onViewChange,
   onCollapse,
 }: {
   session: ChatSession
   threads: ChatThreadsController
-  view?: 'thread' | 'history'
-  onViewChange?: (view: 'thread' | 'history') => void
+  view: 'thread' | 'history'
+  onViewChange: (view: 'thread' | 'history') => void
   onCollapse: () => void
 }) {
   const { chat, setDraft, retry, activity, thread, document: documentSlice } = session
-  const [internalView, setInternalView] = useState<'thread' | 'history'>('thread')
-  const view = controlledView ?? internalView
-  const setView = onViewChange ?? setInternalView
   const busy = chat.status === 'submitted' || chat.status === 'streaming'
   const lastId = chat.messages.at(-1)?.id
 
   function handleToggleHistory() {
     if (view === 'history') {
-      setView('thread')
+      onViewChange('thread')
       return
     }
 
-    setView('history')
+    onViewChange('history')
     void threads.refresh()
   }
 
   function handleNewChat() {
     thread.reset()
-    setView('thread')
+    onViewChange('thread')
   }
 
   function handleSelectThread(id: string) {
-    setView('thread')
+    onViewChange('thread')
     void thread.open(id)
   }
 
@@ -304,7 +301,7 @@ export function ChatPanel({
         <ChatHistoryView
           threadsController={threads}
           activeThreadId={thread.id}
-          onBack={() => setView('thread')}
+          onBack={() => onViewChange('thread')}
           onSelectThread={handleSelectThread}
           onDeleteThread={handleDeleteThread}
         />
