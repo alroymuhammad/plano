@@ -1,7 +1,8 @@
-import { messageText, useChat, type UIMessage } from '@plano/ui/chat'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isUnauthorizedError, notifyUnauthorized } from '../../../lib/api'
+import { useChat, type UIMessage } from '@plano/ui/chat'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { notifyUnauthorized } from '../../../lib/api'
 import { createChatTransport, getChatThread, threadFromData, toUIMessage } from '../client'
+import { canSend, failureOf, idleTurn, isRetriable, turnReducer, turnToSend } from '../turn'
 import type { ActiveDocumentBridge, ChatActivity, ChatThread, MentionableDocument } from '../types'
 
 function lastUserIndex(messages: readonly UIMessage[]) {
@@ -70,6 +71,7 @@ export function useChatSession({
   const [loadingThread, setLoadingThread] = useState(false)
   const [loadError, setLoadError] = useState<unknown>(null)
   const loadRequestId = useRef(0)
+  const [turn, dispatchTurn] = useReducer(turnReducer, idleTurn)
   const onThreadSavedRef = useRef(onThreadSaved)
   const activeKey = activeDocument?.key ?? null
   const [dismissedForKey, setDismissedForKey] = useState(activeKey)
@@ -99,20 +101,6 @@ export function useChatSession({
     return mentioned
   }, [mentionedIds, readyDocuments])
   const mentionKey = mentionedDocuments.map((document) => document.id).join(',')
-  const [syncedLibraryDocuments, setSyncedLibraryDocuments] = useState(libraryDocuments)
-
-  if (libraryDocuments !== syncedLibraryDocuments) {
-    setSyncedLibraryDocuments(libraryDocuments)
-
-    if (libraryDocuments) {
-      const readyIds = new Set(readyDocuments.map((document) => document.id))
-      const pruned = mentionedIds.filter((id) => readyIds.has(id))
-
-      if (pruned.length !== mentionedIds.length) {
-        setMentionedIds(pruned)
-      }
-    }
-  }
 
   const mentionDocument = useCallback((id: string) => {
     setMentionedIds((current) => (current.includes(id) ? current : [...current, id]))
@@ -146,7 +134,20 @@ export function useChatSession({
   const [draft, setDraft] = useState('')
   const chat = useChat({
     transport,
+    onError: (error) => {
+      const next = failureOf(error)
+
+      if (next.kind === 'documents_gone') {
+        setMentionedIds((current) => current.filter((id) => !next.documentIds.includes(id)))
+      }
+
+      dispatchTurn({ type: 'failed', failure: next })
+    },
     onEvent: (event) => {
+      if (event.type === 'run_end' && event.status === 'completed') {
+        dispatchTurn({ type: 'succeeded' })
+      }
+
       if (event.type !== 'data' || event.name !== 'thread') {
         return
       }
@@ -163,47 +164,77 @@ export function useChatSession({
       onThreadSavedRef.current?.({ ...saved, createdAt: now, updatedAt: now })
     },
   })
-  const { setMessages, status, error: chatError, stop: stopChat, reset: resetChat } = chat
-  const [recoveredError, setRecoveredError] = useState<unknown>(null)
-
-  if (status === 'error' && chatError !== recoveredError) {
-    setRecoveredError(chatError)
-    const index = lastUserIndex(chat.messages)
-
-    if (index !== -1) {
-      const failed = messageText(chat.messages[index])
-      setDraft((current) => current || failed)
-    }
-  }
+  const { setMessages, status, stop: stopChat, reset: resetChat } = chat
+  const failure = turn.phase === 'failed' ? turn.failure : null
 
   useEffect(() => {
-    if (status !== 'error') {
+    if (!failure) {
       return
-    }
-
-    if (isUnauthorizedError(chatError)) {
-      notifyUnauthorized()
     }
 
     setMessages(withoutPartialReply)
-  }, [status, chatError, setMessages])
 
-  const stop = useCallback(() => {
-    const index = lastUserIndex(chat.messages)
+    if (failure.kind === 'session_expired') {
+      notifyUnauthorized()
+    }
+  }, [failure, setMessages])
 
-    stopChat()
+  // The stream ended without a completed run or an error: treat it as retryable.
+  if (turn.phase === 'running' && status === 'ready') {
+    dispatchTurn({ type: 'failed', failure: { kind: 'retryable', error: undefined } })
+  }
 
-    if (index === -1) {
+  const send = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim()
+
+      if (turn.phase === 'running' || !canSend(turn) || trimmed.length === 0) {
+        return
+      }
+
+      const next = turnToSend(turn, trimmed, crypto.randomUUID())
+
+      if (turn.phase === 'failed') {
+        setMessages((current) => current.slice(0, lastUserIndex(current)))
+      }
+
+      dispatchTurn({ type: 'send', turn: next })
+      await chat.sendMessage({ text: trimmed, metadata: { turnId: next.id } })
+    },
+    [turn, setMessages, chat],
+  )
+
+  const retry = useCallback(async () => {
+    if (turn.phase !== 'failed' || !isRetriable(turn.failure)) {
       return
     }
 
-    setDraft(messageText(chat.messages[index]))
-    setMessages(chat.messages.slice(0, index))
-  }, [chat.messages, stopChat, setMessages])
+    dispatchTurn({ type: 'retry' })
+    await chat.regenerate()
+  }, [turn, chat])
+
+  const stop = useCallback(() => {
+    stopChat()
+
+    if (turn.phase !== 'running') {
+      return
+    }
+
+    const index = lastUserIndex(chat.messages)
+
+    setDraft(turn.turn.text)
+
+    if (index !== -1) {
+      setMessages(chat.messages.slice(0, index))
+    }
+
+    dispatchTurn({ type: 'stopped' })
+  }, [turn, chat.messages, stopChat, setMessages])
 
   const newChat = useCallback(() => {
     loadRequestId.current++
     resetChat()
+    dispatchTurn({ type: 'reset' })
     setThreadId(undefined)
     setDraft('')
     setMentionedIds([])
@@ -217,6 +248,7 @@ export function useChatSession({
 
       stopChat()
       resetChat()
+      dispatchTurn({ type: 'reset' })
       setThreadId(id)
       setDraft('')
       setMentionedIds([])
@@ -252,6 +284,13 @@ export function useChatSession({
     }
   }, [openThread, threadId])
 
+  const startOver = useCallback(() => {
+    const text = turn.phase === 'failed' ? turn.turn.text : ''
+
+    newChat()
+    setDraft((current) => current || text)
+  }, [turn, newChat])
+
   const dismissDocumentContext = useCallback(() => setDocumentDismissed(true), [])
   const restoreDocumentContext = useCallback(() => setDocumentDismissed(false), [])
   const document = activeDocument
@@ -262,8 +301,11 @@ export function useChatSession({
     chat,
     draft,
     setDraft,
+    send,
     stop,
-    retry: chat.regenerate,
+    retry,
+    startOver,
+    turn: { busy: turn.phase === 'running', failure, canSend: canSend(turn) },
     activity: activityOf(status, chat.messages),
     thread: {
       id: threadId,

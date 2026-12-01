@@ -40,12 +40,16 @@ export async function deleteChatThread(id: string): Promise<void> {
   })
 }
 
-function lastUserText(request: ClientStreamRequest) {
+function lastUserMessage(request: ClientStreamRequest) {
   if (request.type !== 'messages') {
-    return ''
+    return undefined
   }
 
-  const content = request.messages.filter((message) => message.role === 'user').at(-1)?.content
+  return request.messages.filter((message) => message.role === 'user').at(-1)
+}
+
+function lastUserText(request: ClientStreamRequest) {
+  const content = lastUserMessage(request)?.content
 
   if (typeof content === 'string') {
     return content
@@ -54,6 +58,13 @@ function lastUserText(request: ClientStreamRequest) {
   return (content ?? [])
     .map((part) => ('text' in part && typeof part.text === 'string' ? part.text : ''))
     .join('')
+}
+
+// The turn id travels as metadata on the user message, so a retry resends the same id.
+function lastUserTurnId(request: ClientStreamRequest) {
+  const turnId = lastUserMessage(request)?.metadata?.turnId
+
+  return typeof turnId === 'string' ? turnId : undefined
 }
 
 export function createChatTransport(
@@ -68,12 +79,14 @@ export function createChatTransport(
     headers: { 'content-type': 'application/json' },
     body: ({ request }) => {
       const payload: {
+        turnId?: string
         threadId?: string
         message: string
         tools: { webSearch: boolean; librarySearch: boolean }
         documentContext?: ChatDocumentContext
         libraryDocumentIds?: string[]
       } = {
+        turnId: lastUserTurnId(request),
         threadId,
         message: lastUserText(request),
         tools,

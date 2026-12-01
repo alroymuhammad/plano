@@ -506,6 +506,59 @@ describe('chat router', () => {
     assert.equal((await messagesOf(thread.id)).length, 4)
   })
 
+  it('replays the stored reply for a resent turnId without running the agent or duplicating messages', async () => {
+    const analyst = randomUUID()
+    const turnId = randomUUID()
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'Replay', email: `${analyst}@test.plano` })
+
+    const first = await post(reply('Jawaban ', 'pertama.'), analyst, { turnId, message: 'Halo' })
+    await first.text()
+    const resent = await post(unused, analyst, { turnId, message: 'Halo' })
+    const events = parseEvents(await resent.text())
+    const [thread] = await threadsOf(analyst)
+
+    assert.equal(resent.status, 200)
+    assert.equal(
+      events
+        .filter((event) => event.type === 'text_delta')
+        .map((event) => event.delta)
+        .join(''),
+      'Jawaban pertama.',
+    )
+    assert.equal((await threadsOf(analyst)).length, 1)
+    assert.deepEqual(
+      (await messagesOf(thread.id)).map((row) => [row.role, row.content]),
+      [
+        ['user', 'Halo'],
+        ['assistant', 'Jawaban pertama.'],
+      ],
+    )
+  })
+
+  it('returns 404 with code thread_not_found for a deleted thread', async () => {
+    const analyst = randomUUID()
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'Deleted', email: `${analyst}@test.plano` })
+
+    const first = await post(reply('Satu.'), analyst, { message: 'Hapus saya' })
+    await first.text()
+    const [thread] = await threadsOf(analyst)
+    const deleteRes = await chatRequest(`/threads/${thread.id}`, analyst, { method: 'DELETE' })
+
+    assert.equal(deleteRes.status, 200)
+
+    const response = await post(unused, analyst, { threadId: thread.id, message: 'Masih ada?' })
+
+    assert.equal(response.status, 404)
+    assert.deepEqual(await response.json(), {
+      error: 'Chat Thread not found',
+      code: 'thread_not_found',
+    })
+  })
+
   it('streams a sanitized error and saves nothing when the agent fails', async () => {
     const analyst = randomUUID()
     await db.insert(schema.user).values({ id: analyst, name: 'C', email: `${analyst}@test.plano` })
@@ -1117,6 +1170,40 @@ describe('chat router', () => {
       reloaded: detail.messages[1].sources,
     }
   }
+
+  it('returns 400 with code library_documents_unavailable and the missing ids', async () => {
+    const analyst = randomUUID()
+    const ready = randomUUID()
+    const missing = randomUUID()
+
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'Missing Doc', email: `${analyst}@test.plano` })
+    await db.insert(schema.document).values({
+      id: ready,
+      analystId: analyst,
+      title: 'Dokumen siap',
+      type: 'Dokumen',
+      area: 'Kota Surabaya',
+      fileHash: randomUUID(),
+      storageUri: 'file:///nonexistent.pdf',
+      pageCount: 1,
+      ingestStatus: 'ready',
+    })
+
+    const response = await post(unused, analyst, {
+      message: 'Halo',
+      libraryDocumentIds: [ready, missing],
+    })
+
+    assert.equal(response.status, 400)
+    assert.deepEqual(await response.json(), {
+      error: 'Library Documents are missing, not ready, or no longer in your Library',
+      code: 'library_documents_unavailable',
+      documentIds: [missing],
+    })
+    assert.equal((await threadsOf(analyst)).length, 0)
+  })
 
   it('saves only the cited Library Citations, in first-use order and deduplicated, before web sources', async () => {
     const analyst = randomUUID()
