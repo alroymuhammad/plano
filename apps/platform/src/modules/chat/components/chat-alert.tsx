@@ -1,6 +1,5 @@
 import { Button } from '@plano/ui/components/button'
-import { SESSION_EXPIRED_MESSAGE } from '../../../lib/api'
-import { isUnauthorized } from '../client'
+import { SESSION_EXPIRED_MESSAGE, isUnauthorizedError } from '../../../lib/api'
 
 export function ChatAlert({
   error,
@@ -13,7 +12,7 @@ export function ChatAlert({
   onRetry: () => void
   className?: string
 }) {
-  const unauthorized = isUnauthorized(error)
+  const unauthorized = isUnauthorizedError(error)
 
   return (
     <div

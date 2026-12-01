@@ -21,7 +21,7 @@ apps/platform/src/
 - `components/` and `hooks/` hold only things reused (or clearly about to be reused). Single-use pieces stay in the route file.
 - `routeTree.gen.ts` is generated. Don't edit or commit it.
 - Style with Tailwind classes. No CSS files beyond `index.css`.
-- Call the API through `/api/*` (Vite proxies to the API in dev).
+- Call the API through `apiJson` from `src/lib/api.ts` with `/api/*` paths (Vite proxies to the API in dev). Streams use `apiFetch` from the same file. Failed calls throw `ApiRequestError`, and expired sessions are detected with `isUnauthorizedError`. Module clients don't define their own error classes.
 - Auth goes through `authClient` from `src/modules/auth/client.ts` (decision 0006).
 - Route protection uses TanStack Router pathless layouts (`src/routes/_authenticated/` and `src/routes/_auth/`) backed by a reactive `AuthProvider` passed into `<RouterProvider context={{ auth }} />`, with `router.invalidate()` on auth changes (decision 0032).
 - Shared UI primitives come from `@plano/ui/components/*` instead of raw HTML form controls.

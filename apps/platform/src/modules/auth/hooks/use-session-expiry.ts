@@ -1,7 +1,7 @@
 import type { AnyRouter } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
-import type { AuthContextValue } from '../modules/auth/hooks/use-auth'
-import { setUnauthorizedHandler } from './api'
+import { setUnauthorizedHandler } from '../../../lib/api'
+import type { AuthContextValue } from './use-auth'
 
 export function useSessionExpiry(auth: AuthContextValue, router: AnyRouter) {
   const expiring = useRef(false)

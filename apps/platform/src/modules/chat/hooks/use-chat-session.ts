@@ -1,13 +1,7 @@
 import { messageText, useChat, type UIMessage } from '@plano/ui/chat'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { notifyUnauthorized } from '../../../lib/api'
-import {
-  createChatTransport,
-  getChatThread,
-  isUnauthorized,
-  threadFromData,
-  toUIMessage,
-} from '../client'
+import { isUnauthorizedError, notifyUnauthorized } from '../../../lib/api'
+import { createChatTransport, getChatThread, threadFromData, toUIMessage } from '../client'
 import type { ActiveDocumentBridge, ChatActivity, ChatThread, MentionableDocument } from '../types'
 
 function lastUserIndex(messages: readonly UIMessage[]) {
@@ -104,10 +98,7 @@ export function useChatSession({
 
     return mentioned
   }, [mentionedIds, readyDocuments])
-  const mentionedReadyIds = useMemo(
-    () => mentionedDocuments.map((document) => document.id),
-    [mentionedDocuments],
-  )
+  const mentionKey = mentionedDocuments.map((document) => document.id).join(',')
   const [syncedLibraryDocuments, setSyncedLibraryDocuments] = useState(libraryDocuments)
 
   if (libraryDocuments !== syncedLibraryDocuments) {
@@ -148,9 +139,9 @@ export function useChatSession({
         threadId,
         { webSearch, librarySearch },
         getDocumentContext,
-        mentionedReadyIds,
+        mentionKey ? mentionKey.split(',') : [],
       ),
-    [threadId, webSearch, librarySearch, getDocumentContext, mentionedReadyIds],
+    [threadId, webSearch, librarySearch, getDocumentContext, mentionKey],
   )
   const [draft, setDraft] = useState('')
   const chat = useChat({
@@ -172,33 +163,35 @@ export function useChatSession({
       onThreadSavedRef.current?.({ ...saved, createdAt: now, updatedAt: now })
     },
   })
-  const { setMessages, status, error: chatError } = chat
+  const { setMessages, status, error: chatError, stop: stopChat, reset: resetChat } = chat
+  const [recoveredError, setRecoveredError] = useState<unknown>(null)
+
+  if (status === 'error' && chatError !== recoveredError) {
+    setRecoveredError(chatError)
+    const index = lastUserIndex(chat.messages)
+
+    if (index !== -1) {
+      const failed = messageText(chat.messages[index])
+      setDraft((current) => current || failed)
+    }
+  }
 
   useEffect(() => {
     if (status !== 'error') {
       return
     }
 
-    if (isUnauthorized(chatError)) {
+    if (isUnauthorizedError(chatError)) {
       notifyUnauthorized()
     }
 
-    setMessages((messages) => {
-      const index = lastUserIndex(messages)
-
-      if (index !== -1) {
-        const failed = messageText(messages[index])
-        setDraft((current) => current || failed)
-      }
-
-      return withoutPartialReply(messages)
-    })
+    setMessages(withoutPartialReply)
   }, [status, chatError, setMessages])
 
   const stop = useCallback(() => {
     const index = lastUserIndex(chat.messages)
 
-    chat.stop()
+    stopChat()
 
     if (index === -1) {
       return
@@ -206,24 +199,24 @@ export function useChatSession({
 
     setDraft(messageText(chat.messages[index]))
     setMessages(chat.messages.slice(0, index))
-  }, [chat, setMessages])
+  }, [chat.messages, stopChat, setMessages])
 
   const newChat = useCallback(() => {
     loadRequestId.current++
-    chat.reset()
+    resetChat()
     setThreadId(undefined)
     setDraft('')
     setMentionedIds([])
     setLoadingThread(false)
     setLoadError(null)
-  }, [chat])
+  }, [resetChat])
 
   const openThread = useCallback(
     async (id: string) => {
       const current = ++loadRequestId.current
 
-      chat.stop()
-      chat.reset()
+      stopChat()
+      resetChat()
       setThreadId(id)
       setDraft('')
       setMentionedIds([])
@@ -250,7 +243,7 @@ export function useChatSession({
         }
       }
     },
-    [chat, setMessages],
+    [stopChat, resetChat, setMessages],
   )
 
   const retryOpenThread = useCallback(() => {

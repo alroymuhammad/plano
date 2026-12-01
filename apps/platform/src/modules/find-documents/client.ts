@@ -1,11 +1,9 @@
-import { SESSION_EXPIRED_MESSAGE, apiFetch } from '../../lib/api'
+import { ApiRequestError, SESSION_EXPIRED_MESSAGE, apiFetch } from '../../lib/api'
 import {
   FIND_DOCUMENTS_STAGES,
   type EnrichedDocumentsResult,
   type FindDocumentsStage,
 } from './types'
-
-export class FindDocumentsRequestError extends Error {}
 
 const GENERIC_MESSAGE = 'Couldn’t complete the search. Try again.'
 
@@ -17,10 +15,10 @@ function parseData(data: string): Record<string, unknown> {
       return parsed as Record<string, unknown>
     }
   } catch {
-    throw new FindDocumentsRequestError(GENERIC_MESSAGE)
+    throw new ApiRequestError(GENERIC_MESSAGE)
   }
 
-  throw new FindDocumentsRequestError(GENERIC_MESSAGE)
+  throw new ApiRequestError(GENERIC_MESSAGE)
 }
 
 function isStage(value: unknown): value is FindDocumentsStage {
@@ -54,11 +52,11 @@ export async function findDocuments(
   })
 
   if (response.status === 401) {
-    throw new FindDocumentsRequestError(SESSION_EXPIRED_MESSAGE)
+    throw new ApiRequestError(SESSION_EXPIRED_MESSAGE, response.status)
   }
 
   if (!response.ok || !response.body) {
-    throw new FindDocumentsRequestError(GENERIC_MESSAGE)
+    throw new ApiRequestError(GENERIC_MESSAGE, response.status)
   }
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -80,7 +78,7 @@ async function readResult(
     const { done, value } = await reader.read()
 
     if (done) {
-      throw new FindDocumentsRequestError(GENERIC_MESSAGE)
+      throw new ApiRequestError(GENERIC_MESSAGE)
     }
 
     buffer += value
@@ -105,7 +103,7 @@ async function readResult(
       if (event === 'error') {
         const { message } = parseData(data)
 
-        throw new FindDocumentsRequestError(typeof message === 'string' ? message : GENERIC_MESSAGE)
+        throw new ApiRequestError(typeof message === 'string' ? message : GENERIC_MESSAGE)
       }
     }
   }

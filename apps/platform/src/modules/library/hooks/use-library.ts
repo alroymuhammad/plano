@@ -14,6 +14,12 @@ const POLL_INTERVAL_MS = 2500
 
 export type LibraryStatus = 'loading' | 'ready' | 'error'
 
+type LibraryState = {
+  documents: LibraryDocument[] | null
+  status: LibraryStatus
+  pollError: string | null
+}
+
 function isPdf(file: File) {
   if (file.type === 'application/pdf') {
     return true
@@ -45,64 +51,43 @@ function mergeDocuments(current: LibraryDocument[] | null, incoming: LibraryDocu
 }
 
 export function useLibrary() {
-  const [documents, setDocuments] = useState<LibraryDocument[] | null>(null)
-  const [status, setStatus] = useState<LibraryStatus>('loading')
-  const [pollError, setPollError] = useState<string | null>(null)
+  const [state, setState] = useState<LibraryState>({
+    documents: null,
+    status: 'loading',
+    pollError: null,
+  })
   const [uploading, setUploading] = useState(false)
   const [notices, setNotices] = useState<UploadNotice[]>([])
   const epochRef = useRef(0)
+  const { documents, status, pollError } = state
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     const epoch = ++epochRef.current
 
-    try {
-      const loaded = await listLibrary()
-
-      if (epoch !== epochRef.current) {
-        return
-      }
-
-      setDocuments(sortByCreatedDesc(loaded))
-      setStatus('ready')
-      setPollError(null)
-    } catch {
-      if (epoch !== epochRef.current) {
-        return
-      }
-
-      setDocuments((current) => {
-        if (current) {
-          setPollError('Couldn’t refresh your Library. Status may be out of date.')
-        } else {
-          setStatus('error')
-        }
-
-        return current
-      })
-    }
-  }, [])
-
-  useEffect(() => {
-    const epoch = ++epochRef.current
-
-    listLibrary()
+    return listLibrary()
       .then((loaded) => {
         if (epoch !== epochRef.current) {
           return
         }
 
-        setDocuments(sortByCreatedDesc(loaded))
-        setStatus('ready')
-        setPollError(null)
+        setState({ documents: sortByCreatedDesc(loaded), status: 'ready', pollError: null })
       })
       .catch(() => {
         if (epoch !== epochRef.current) {
           return
         }
 
-        setStatus('error')
+        setState((current) =>
+          current.documents
+            ? { ...current, pollError: 'Couldn’t refresh your Library. Status may be out of date.' }
+            : { ...current, status: 'error' },
+        )
       })
   }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
 
   const ingesting = (documents ?? []).some((document) => document.ingestStatus === 'ingesting')
 
@@ -206,8 +191,11 @@ export function useLibrary() {
         )
 
         setNotices([...rejected, ...outcomes])
-        setDocuments((current) => mergeDocuments(current, queued))
-        setStatus('ready')
+        setState((current) => ({
+          ...current,
+          documents: mergeDocuments(current.documents, queued),
+          status: 'ready',
+        }))
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Upload failed'
         setNotices([
@@ -224,27 +212,39 @@ export function useLibrary() {
   const rename = useCallback(async (id: string, title: string) => {
     const updated = await renameLibraryDocument(id, title)
     epochRef.current += 1
-    setDocuments((current) =>
-      (current ?? []).map((document) => (document.id === id ? updated : document)),
-    )
+    setState((current) => ({
+      ...current,
+      documents: (current.documents ?? []).map((document) =>
+        document.id === id ? updated : document,
+      ),
+    }))
   }, [])
 
   const retry = useCallback(async (id: string) => {
     const updated = await retryLibraryDocument(id)
     epochRef.current += 1
-    setDocuments((current) =>
-      (current ?? []).map((document) => (document.id === id ? updated : document)),
-    )
+    setState((current) => ({
+      ...current,
+      documents: (current.documents ?? []).map((document) =>
+        document.id === id ? updated : document,
+      ),
+    }))
   }, [])
 
   const remove = useCallback(async (id: string) => {
     await deleteLibraryDocument(id)
     epochRef.current += 1
-    setDocuments((current) => (current ?? []).filter((document) => document.id !== id))
+    setState((current) => ({
+      ...current,
+      documents: (current.documents ?? []).filter((document) => document.id !== id),
+    }))
   }, [])
 
   const dismissNotices = useCallback(() => setNotices([]), [])
-  const dismissPollError = useCallback(() => setPollError(null), [])
+  const dismissPollError = useCallback(
+    () => setState((current) => ({ ...current, pollError: null })),
+    [],
+  )
 
   return {
     documents,

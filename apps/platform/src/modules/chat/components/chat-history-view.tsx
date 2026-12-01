@@ -21,8 +21,8 @@ import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Skeleton } from '@plano/ui/components/skeleton'
 import { ChevronLeft, MoreHorizontal, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { SESSION_EXPIRED_MESSAGE } from '../../../lib/api'
-import { MAX_THREAD_TITLE_LENGTH, isUnauthorized } from '../client'
+import { SESSION_EXPIRED_MESSAGE, isUnauthorizedError } from '../../../lib/api'
+import { MAX_THREAD_TITLE_LENGTH } from '../client'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
 import type { ChatThread } from '../types'
 import { ChatAlert } from './chat-alert'
@@ -176,7 +176,9 @@ function InlineRenameRow({
       onCancel(fromKeyboard)
     } catch (caught) {
       failedTitleRef.current = trimmed
-      setError(isUnauthorized(caught) ? SESSION_EXPIRED_MESSAGE : 'Couldn’t rename. Try again.')
+      setError(
+        isUnauthorizedError(caught) ? SESSION_EXPIRED_MESSAGE : 'Couldn’t rename. Try again.',
+      )
       setPending(false)
       inputRef.current?.focus()
     }
