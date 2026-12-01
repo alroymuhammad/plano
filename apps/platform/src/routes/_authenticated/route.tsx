@@ -81,6 +81,7 @@ function getEmailInitial(email: string): string {
 
 const saveStatusLabels: Record<SaveStatus, string> = {
   idle: '',
+  dirty: 'Unsaved changes',
   saving: 'Saving…',
   saved: 'Saved',
   error: 'Couldn’t save',

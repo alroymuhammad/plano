@@ -1,11 +1,16 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createDocument, updateDocument } from '../client'
-import type { AnalysisDocument, SaveStatus } from '../types'
-import { DocumentsSyncContext } from './use-documents-list'
-
-type Draft = { title: string; content: string }
-
-export type OpenedDocument = { document: AnalysisDocument; draft?: Draft; activeKey?: string }
+import {
+  documentIdOf,
+  draftReducer,
+  initialDraftState,
+  patchOf,
+  saveStatusOf,
+  type Draft,
+  type DraftEvent,
+} from '../draft'
+import type { AnalysisDocument } from '../types'
+import { DocumentsSyncContext, type DocumentsSync } from './use-documents-list'
 
 const CREATE_DELAY_MS = 500
 const SAVE_DELAY_MS = 600
@@ -26,220 +31,205 @@ function appendToContent(current: string, addition: string) {
   return `${current}\n\n${addition}`
 }
 
-const createdDocuments = new Map<string, OpenedDocument>()
-
-export function takeCreatedDocument(id: string) {
-  const opened = createdDocuments.get(id)
-  createdDocuments.delete(id)
-
-  return opened
+type Handlers = {
+  sync: Pick<DocumentsSync, 'upsert' | 'isDeleted'>
+  onCreated?: (document: AnalysisDocument) => void
 }
 
-export function useDocumentDraft({
-  document,
-  draft,
-  activeKey,
-  onCreated,
-}: {
-  document: AnalysisDocument | null
-  draft?: Draft
-  activeKey?: string
-  onCreated?: (document: AnalysisDocument) => void
-}) {
-  const [title, setTitle] = useState(draft?.title ?? document?.title ?? '')
-  const [content, setContent] = useState(draft?.content ?? document?.content ?? '')
-  const [status, setStatus] = useState<SaveStatus>(document ? 'saved' : 'idle')
-  const latest = useRef<Draft>({ title, content })
-  const saved = useRef<Draft>({ title: document?.title ?? '', content: document?.content ?? '' })
-  const documentId = useRef(document?.id ?? null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const busy = useRef(false)
-  const runAgain = useRef(false)
-  const handedOff = useRef(false)
-  const mounted = useRef(false)
-  const onCreatedRef = useRef(onCreated)
-  const activeKeyRef = useRef(activeKey)
-  const sync = useContext(DocumentsSyncContext)
-  const syncRef = useRef(sync)
-  const { renamed } = sync
-  const appliedRename = useRef(renamed)
+function createDraftEngine(document: AnalysisDocument | null) {
+  let state = initialDraftState(document)
+  let attached = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let handlers: Handlers = { sync: { upsert: () => {}, isDeleted: () => false } }
+  const listeners = new Set<() => void>()
 
-  useEffect(() => {
-    onCreatedRef.current = onCreated
-    syncRef.current = sync
-  })
+  function schedule() {
+    clearTimeout(timer)
 
-  useEffect(() => {
-    if (!renamed || renamed === appliedRename.current || renamed.id !== documentId.current) {
+    if (attached && state.phase.kind === 'dirty') {
+      const delay = state.phase.id === null ? CREATE_DELAY_MS : SAVE_DELAY_MS
+      timer = setTimeout(save, delay)
+    }
+  }
+
+  function dispatch(event: DraftEvent) {
+    const next = draftReducer(state, event)
+
+    if (next === state) {
       return
     }
 
-    appliedRename.current = renamed
-    saved.current.title = renamed.title
-    latest.current.title = renamed.title
-    setTitle(renamed.title)
-  }, [renamed])
+    state = next
+    schedule()
+    listeners.forEach((listener) => listener())
+  }
 
-  const saveOnce = useCallback(async () => {
-    const nextTitle = latest.current.title.trim()
-    const nextContent = latest.current.content
+  async function create(sent: Draft) {
+    let created: AnalysisDocument
 
-    if (!documentId.current) {
-      if (!nextTitle) {
-        setStatus('idle')
+    try {
+      created = await createDocument({ title: sent.title.trim(), content: sent.content })
+    } catch {
+      dispatch({ type: 'failed' })
+      return
+    }
+
+    handlers.sync.upsert(created)
+    dispatch({ type: 'created', document: created })
+
+    if (attached) {
+      handlers.onCreated?.(created)
+    }
+
+    saveWhenDetached()
+  }
+
+  async function update(id: string, sent: Draft) {
+    const patch = patchOf(state.saved, sent)
+    let updated: AnalysisDocument
+
+    try {
+      updated = await updateDocument(id, patch)
+    } catch {
+      dispatch({ type: 'failed' })
+      return
+    }
+
+    const title = patch.title === undefined ? (state.saved?.title ?? updated.title) : updated.title
+    const stored = { ...updated, title }
+
+    handlers.sync.upsert(stored)
+    dispatch({ type: 'updated', document: stored })
+    saveWhenDetached()
+  }
+
+  function save() {
+    clearTimeout(timer)
+
+    const { phase } = state
+
+    if ((phase.kind === 'dirty' || phase.kind === 'error') && phase.id !== null) {
+      if (handlers.sync.isDeleted(phase.id)) {
+        dispatch({ type: 'deleted' })
         return
       }
+    }
 
-      setStatus('saving')
+    const before = state
 
-      try {
-        const created = await createDocument({ title: nextTitle, content: nextContent })
-        documentId.current = created.id
-        saved.current = { title: created.title, content: created.content }
-        syncRef.current.upsert(created)
-        setStatus('saved')
+    dispatch({ type: 'saveStarted' })
 
-        if (mounted.current) {
-          handedOff.current = true
-          createdDocuments.set(created.id, {
-            document: created,
-            draft: latest.current,
-            activeKey: activeKeyRef.current,
-          })
-          onCreatedRef.current?.(created)
-        }
-      } catch {
-        setStatus('error')
+    if (state === before) {
+      return
+    }
+
+    if (state.phase.kind === 'creating') {
+      void create(state.phase.sent)
+    }
+
+    if (state.phase.kind === 'saving') {
+      void update(state.phase.id, state.phase.sent)
+    }
+  }
+
+  function saveWhenDetached() {
+    if (!attached && state.phase.kind === 'dirty') {
+      save()
+    }
+  }
+
+  function changeTitle(title: string) {
+    dispatch({ type: 'edited', change: { title } })
+  }
+
+  function changeContent(content: string) {
+    dispatch({ type: 'edited', change: { content } })
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+
+      return () => {
+        listeners.delete(listener)
       }
-
-      return
-    }
-
-    if (syncRef.current.isDeleted(documentId.current)) {
-      return
-    }
-
-    const patch: { title?: string; content?: string } = {}
-
-    if (nextTitle && nextTitle !== saved.current.title) {
-      patch.title = nextTitle
-    }
-
-    if (nextContent !== saved.current.content) {
-      patch.content = nextContent
-    }
-
-    if (patch.title === undefined && patch.content === undefined) {
-      setStatus('saved')
-      return
-    }
-
-    setStatus('saving')
-
-    try {
-      const updated = await updateDocument(documentId.current, patch)
-      const title = patch.title === undefined ? saved.current.title : updated.title
-      saved.current = { title, content: updated.content }
-      syncRef.current.upsert({ ...updated, title })
-      setStatus('saved')
-    } catch {
-      setStatus('error')
-    }
-  }, [])
-
-  const persist = useCallback(async () => {
-    clearTimeout(timer.current)
-
-    if (handedOff.current) {
-      return
-    }
-
-    if (busy.current) {
-      runAgain.current = true
-      return
-    }
-
-    busy.current = true
-
-    try {
-      do {
-        runAgain.current = false
-        await saveOnce()
-      } while (runAgain.current && !handedOff.current)
-    } finally {
-      busy.current = false
-    }
-  }, [saveOnce])
-
-  useEffect(() => {
-    mounted.current = true
-    void persist()
-
-    return () => {
-      mounted.current = false
-      void persist()
-    }
-  }, [persist])
-
-  const schedule = useCallback(() => {
-    clearTimeout(timer.current)
-    const delay = documentId.current ? SAVE_DELAY_MS : CREATE_DELAY_MS
-    timer.current = setTimeout(() => void persist(), delay)
-  }, [persist])
-
-  const changeTitle = useCallback(
-    (value: string) => {
-      latest.current.title = value
-      setTitle(value)
+    },
+    setHandlers(next: Handlers) {
+      handlers = next
+    },
+    attach() {
+      attached = true
       schedule()
     },
-    [schedule],
-  )
-
-  const changeContent = useCallback(
-    (value: string) => {
-      latest.current.content = value
-      setContent(value)
-      schedule()
+    detach() {
+      attached = false
+      save()
     },
-    [schedule],
-  )
-
-  const getContext = useCallback(
-    () => ({ title: latest.current.title, content: latest.current.content }),
-    [],
-  )
-
-  const appendContent = useCallback(
-    (addition: string) => {
+    dispatch,
+    changeTitle,
+    changeContent,
+    appendContent(addition: string) {
       const trimmed = addition.trim()
 
       if (!trimmed) {
         return
       }
 
-      changeContent(appendToContent(latest.current.content, trimmed))
+      changeContent(appendToContent(state.draft.content, trimmed))
     },
-    [changeContent],
-  )
+    commitTitle() {
+      dispatch({ type: 'titleCommitted' })
+      save()
+    },
+    getContext: () => state.draft,
+  }
+}
 
-  function commitTitle() {
-    if (documentId.current && !latest.current.title.trim()) {
-      latest.current.title = saved.current.title
-      setTitle(saved.current.title)
+export function useDocumentDraft({
+  document,
+  onCreated,
+}: {
+  document: AnalysisDocument | null
+  onCreated?: (document: AnalysisDocument) => void
+}) {
+  const [engine] = useState(() => createDraftEngine(document))
+  const sync = useContext(DocumentsSyncContext)
+  const { renamed } = sync
+  const appliedRename = useRef(renamed)
+  const { draft, phase } = useSyncExternalStore(engine.subscribe, engine.getState)
+
+  useEffect(() => {
+    engine.setHandlers({ sync, onCreated })
+  })
+
+  useEffect(() => {
+    engine.attach()
+
+    return () => engine.detach()
+  }, [engine])
+
+  useEffect(() => {
+    if (
+      !renamed ||
+      renamed === appliedRename.current ||
+      renamed.id !== documentIdOf(engine.getState().phase)
+    ) {
+      return
     }
 
-    void persist()
-  }
+    appliedRename.current = renamed
+    engine.dispatch({ type: 'renamed', title: renamed.title })
+  }, [engine, renamed])
 
   return {
-    title,
-    content,
-    status,
-    changeTitle,
-    changeContent,
-    commitTitle,
-    getContext,
-    appendContent,
+    title: draft.title,
+    content: draft.content,
+    status: saveStatusOf(phase),
+    changeTitle: engine.changeTitle,
+    changeContent: engine.changeContent,
+    commitTitle: engine.commitTitle,
+    getContext: engine.getContext,
+    appendContent: engine.appendContent,
   }
 }

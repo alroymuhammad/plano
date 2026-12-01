@@ -8,13 +8,6 @@ import {
 } from '@plano/ui/components/empty'
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { getDocument } from '../../../modules/documents/client'
-import { DocumentEditor } from '../../../modules/documents/components/document-editor'
-import { useActiveDocument } from '../../../modules/documents/hooks/use-active-document'
-import {
-  takeCreatedDocument,
-  useDocumentDraft,
-  type OpenedDocument,
-} from '../../../modules/documents/hooks/use-document-draft'
 import { useWorkspaceHeader } from '../../../modules/documents/hooks/use-workspace-header'
 import { createWorkspaceErrorComponent } from '../../-error-view'
 
@@ -26,56 +19,19 @@ const DocumentLoadError = createWorkspaceErrorComponent({
 })
 
 export const Route = createFileRoute('/_authenticated/document/$documentId')({
-  loader: async ({ params }): Promise<OpenedDocument> => {
-    const created = takeCreatedDocument(params.documentId)
-
-    if (created) {
-      return created
-    }
-
+  loader: async ({ params }) => {
     const document = await getDocument(params.documentId)
 
     if (!document) {
       throw notFound()
     }
 
-    return { document }
+    return document
   },
   gcTime: 0,
-  component: OpenDocument,
   errorComponent: DocumentLoadError,
   notFoundComponent: DocumentNotFound,
 })
-
-function OpenDocument() {
-  const { document, draft, activeKey } = Route.useLoaderData()
-
-  return <SavedDocument key={document.id} document={document} draft={draft} activeKey={activeKey} />
-}
-
-function SavedDocument({ document, draft, activeKey }: OpenedDocument) {
-  const editor = useDocumentDraft({ document, draft })
-
-  useWorkspaceHeader(editor.title, editor.status)
-  useActiveDocument({
-    key: activeKey ?? document.id,
-    title: editor.title,
-    getContext: editor.getContext,
-    appendContent: editor.appendContent,
-  })
-
-  return (
-    <DocumentEditor
-      title={editor.title}
-      content={editor.content}
-      hint="Changes save automatically"
-      onTitleChange={editor.changeTitle}
-      onContentChange={editor.changeContent}
-      onTitleCommit={editor.commitTitle}
-      continueFocus={draft !== undefined}
-    />
-  )
-}
 
 function DocumentNotFound() {
   useWorkspaceHeader('Document not found', 'idle')
