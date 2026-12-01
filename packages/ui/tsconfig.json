@@ -10,5 +10,5 @@
     "noEmit": true,
     "paths": { "@plano/ui/*": ["./src/*"] }
   },
-  "include": ["src", "chat.ts"]
+  "include": ["src", "chat.ts", "confirm-delete-dialog.tsx"]
 }

@@ -1,13 +1,3 @@
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@plano/ui/components/alert-dialog'
 import { Button } from '@plano/ui/components/button'
 import {
   DropdownMenu,
@@ -19,6 +9,7 @@ import { Input } from '@plano/ui/components/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@plano/ui/components/input-group'
 import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Skeleton } from '@plano/ui/components/skeleton'
+import { ConfirmDeleteDialog } from '@plano/ui/confirm-delete-dialog'
 import { ChevronLeft, MoreHorizontal, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { SESSION_EXPIRED_MESSAGE } from '../../../lib/api'
@@ -39,66 +30,15 @@ function DeleteThreadDialog({
   onClose: () => void
   onCloseFocus: (deleted: boolean) => void
 }) {
-  const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const deletedRef = useRef(false)
-
-  async function handleDelete(event: React.MouseEvent) {
-    event.preventDefault()
-
-    if (pending) {
-      return
-    }
-
-    setPending(true)
-    setFailed(false)
-
-    try {
-      await onDelete(thread.id)
-      deletedRef.current = true
-      onClose()
-    } catch {
-      setFailed(true)
-      setPending(false)
-    }
-  }
-
   return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending) {
-          onClose()
-        }
-      }}
-    >
-      <AlertDialogContent
-        className="border-[#D6E0EA] bg-white"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          onCloseFocus(deletedRef.current)
-        }}
-      >
-        <AlertDialogHeader className="min-w-0">
-          <AlertDialogTitle className="text-[#0F1E2E]">Delete this chat?</AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere text-[#5E7287]">
-            “{thread.title}” and its conversation memory will be permanently deleted. This can’t be
-            undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        {failed && <p className="text-xs text-[#B42318]">Couldn’t delete. Try again.</p>}
-
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending} className="border-[#CBD6E2] text-[#1E3145]">
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={pending} onClick={handleDelete}>
-            {pending ? 'Deleting…' : 'Delete'}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDeleteDialog
+      title="Delete this chat?"
+      description={`“${thread.title}” and its conversation memory will be permanently deleted. This can’t be undone.`}
+      wrapDescription
+      onDelete={() => onDelete(thread.id)}
+      onClose={onClose}
+      onCloseFocus={onCloseFocus}
+    />
   )
 }
 
