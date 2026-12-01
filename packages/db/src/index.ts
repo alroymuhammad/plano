@@ -1,5 +1,5 @@
 export * as schema from './schema'
 export { createDb } from './client'
 export type { Db, LibraryStore } from './types'
-export { createMemoryStore } from './anvia-memory'
+export { createMemoryStore, deleteSessionMemory } from './anvia-memory'
 export { createLibraryStore, LibraryTransitionError } from './library'

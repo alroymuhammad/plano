@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
-import { zValidator } from '@hono/zod-validator'
 import {
   createChatTools,
   deleteLibraryPassages,
@@ -13,7 +12,6 @@ import { createMemoryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { z } from 'zod'
 import { auth, db } from './auth'
 import { createChatRouter } from './modules/chat/router'
 import { createDocumentsRouter } from './modules/documents/router'
@@ -58,10 +56,6 @@ app.onError((error, c) => {
 app.get('/', (c) => c.text('ok'))
 
 app.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw))
-
-app.post('/hello', zValidator('json', z.object({ name: z.string().min(1) })), (c) =>
-  c.json({ message: `Hello, ${c.req.valid('json').name}!` }),
-)
 
 const routes = app
   .route('/documents', createDocumentsRouter({ db, getSession }))
