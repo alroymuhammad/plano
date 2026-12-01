@@ -1,13 +1,3 @@
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@plano/ui/components/alert-dialog'
 import { Button } from '@plano/ui/components/button'
 import {
   Dialog,
@@ -27,9 +17,11 @@ import { Input } from '@plano/ui/components/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@plano/ui/components/input-group'
 import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Spinner } from '@plano/ui/components/spinner'
+import { ConfirmDeleteDialog } from '@plano/ui/confirm-delete-dialog'
 import { Link } from '@tanstack/react-router'
 import { ChevronLeft, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
+import { formatUpdatedAt } from '../../../lib/format'
 import type { DocumentsListController } from '../hooks/use-documents-list'
 import type { AnalysisDocument } from '../types'
 
@@ -41,41 +33,6 @@ declare module '@tanstack/react-router' {
 
 export function startNewDocument() {
   return { newDocument: crypto.randomUUID() }
-}
-
-const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
-
-function formatUpdatedAt(iso: string): string {
-  const updated = new Date(iso)
-  const minutes = Math.round((Date.now() - updated.getTime()) / 60_000)
-
-  if (minutes < 1) {
-    return 'Just now'
-  }
-
-  if (minutes < 60) {
-    return relativeTime.format(-minutes, 'minute')
-  }
-
-  const hours = Math.round(minutes / 60)
-
-  if (hours < 24) {
-    return relativeTime.format(-hours, 'hour')
-  }
-
-  const days = Math.round(hours / 24)
-
-  if (days < 7) {
-    return relativeTime.format(-days, 'day')
-  }
-
-  const sameYear = updated.getFullYear() === new Date().getFullYear()
-
-  if (sameYear) {
-    return updated.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  }
-
-  return updated.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 function RenameDocumentDialog({
@@ -172,57 +129,13 @@ function DeleteDocumentDialog({
   onDelete: (id: string) => Promise<void>
   onClose: () => void
 }) {
-  const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState(false)
-
-  async function handleDelete(event: React.MouseEvent) {
-    event.preventDefault()
-
-    if (pending) {
-      return
-    }
-
-    setPending(true)
-    setFailed(false)
-
-    try {
-      await onDelete(document.id)
-      onClose()
-    } catch {
-      setFailed(true)
-      setPending(false)
-    }
-  }
-
   return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending) {
-          onClose()
-        }
-      }}
-    >
-      <AlertDialogContent className="border-[#D6E0EA] bg-white">
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-[#0F1E2E]">Delete this document?</AlertDialogTitle>
-          <AlertDialogDescription className="text-[#5E7287]">
-            “{document.title}” will be permanently deleted. This can’t be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-
-        {failed && <p className="text-xs text-[#B42318]">Couldn’t delete. Try again.</p>}
-
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending} className="border-[#CBD6E2] text-[#1E3145]">
-            Cancel
-          </AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={pending} onClick={handleDelete}>
-            {pending ? 'Deleting…' : 'Delete'}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmDeleteDialog
+      title="Delete this document?"
+      description={`“${document.title}” will be permanently deleted. This can’t be undone.`}
+      onDelete={() => onDelete(document.id)}
+      onClose={onClose}
+    />
   )
 }
 

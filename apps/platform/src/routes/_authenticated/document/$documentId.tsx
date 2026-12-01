@@ -8,7 +8,7 @@ import {
 } from '@plano/ui/components/empty'
 import { Link, createFileRoute, notFound } from '@tanstack/react-router'
 import { getDocument } from '../../../modules/documents/client'
-import { useWorkspaceHeader } from '../../../modules/documents/hooks/use-workspace-header'
+import { useWorkspaceHeader } from '../-workspace-header'
 import { createWorkspaceErrorComponent } from '../../-error-view'
 
 const DocumentLoadError = createWorkspaceErrorComponent({

@@ -1,42 +1,12 @@
 import { Library } from 'lucide-react'
+import { optionId } from '../hooks/use-library-mentions'
 import type { MentionableDocument } from '../types'
-
-export type MentionTrigger = { start: number; end: number; query: string }
 
 const STATUS_LABELS = {
   ingesting: 'Ingesting…',
   failed: 'Failed',
   delete_failed: 'Delete failed',
 } as const
-
-const MAX_MENTION_QUERY_LENGTH = 60
-
-export function findMentionTrigger(text: string, caret: number): MentionTrigger | null {
-  const match = /(^|\s)@([^@\n]*)$/.exec(text.slice(0, caret))
-
-  if (!match || match[2].length > MAX_MENTION_QUERY_LENGTH) {
-    return null
-  }
-
-  return { start: caret - match[2].length - 1, end: caret, query: match[2] }
-}
-
-export function filterMentionOptions(
-  documents: MentionableDocument[],
-  mentionedIds: string[],
-  query: string,
-) {
-  const needle = query.trim().toLowerCase()
-
-  return documents.filter(
-    (document) =>
-      !mentionedIds.includes(document.id) && document.title.toLowerCase().includes(needle),
-  )
-}
-
-export function optionId(documentId: string) {
-  return `library-mention-${documentId}`
-}
 
 export function LibraryMentionMenu({
   listboxId,

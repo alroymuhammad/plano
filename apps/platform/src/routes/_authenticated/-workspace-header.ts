@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect } from 'react'
-import type { SaveStatus } from '../types'
+import type { SaveStatus } from '../../modules/documents/types'
 
 export type WorkspaceHeader = {
   title: string

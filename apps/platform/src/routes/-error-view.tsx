@@ -4,7 +4,7 @@ import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-route
 import { useState } from 'react'
 import { useAuth } from '../modules/auth/hooks/use-auth'
 import { useSignOut } from '../modules/auth/hooks/use-sign-out'
-import { useWorkspaceHeader } from '../modules/documents/hooks/use-workspace-header'
+import { useWorkspaceHeader } from './_authenticated/-workspace-header'
 
 function formatTechnicalDetails(error: unknown): string {
   if (error instanceof Error) {
