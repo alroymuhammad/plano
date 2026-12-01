@@ -168,6 +168,123 @@ describe('enrichPassages', () => {
     )
   })
 
+  it('retries a batch once when the enricher throws on the first attempt', async () => {
+    const passages: PassageDraft[] = Array.from({ length: 10 }, (_, index) => ({
+      index,
+      heading: `H${index}`,
+      text: `T${index}`,
+      pageStart: 1,
+      pageEnd: 1,
+    }))
+    const callsPerBatch = new Map<number, number>()
+
+    const enriched = await enrichPassages(
+      passages,
+      { title: 'Perda Uji', type: 'Perda', area: 'Kota Surabaya' },
+      async (batch) => {
+        const firstIndex = batch[0].index
+        const attempt = (callsPerBatch.get(firstIndex) ?? 0) + 1
+        callsPerBatch.set(firstIndex, attempt)
+
+        if (firstIndex === 8 && attempt === 1) throw new Error('Transient enrichment error (test)')
+
+        return batch.map((passage) => ({
+          index: passage.index,
+          topics: ['ketentuan_umum'],
+          tags: [`ok-${passage.index}`],
+        }))
+      },
+    )
+
+    assert.equal(callsPerBatch.get(0), 1)
+    assert.equal(callsPerBatch.get(8), 2)
+    assert.deepEqual(
+      enriched.map((item) => item.tags),
+      passages.map((passage) => [`ok-${passage.index}`]),
+    )
+  })
+
+  it('retries a batch once when the first response omits a submitted passage index', async () => {
+    const passages: PassageDraft[] = Array.from({ length: 10 }, (_, index) => ({
+      index,
+      heading: `H${index}`,
+      text: `T${index}`,
+      pageStart: 1,
+      pageEnd: 1,
+    }))
+    const callsPerBatch = new Map<number, number>()
+
+    const enriched = await enrichPassages(
+      passages,
+      { title: 'Perda Uji', type: 'Perda', area: 'Kota Surabaya' },
+      async (batch) => {
+        const firstIndex = batch[0].index
+        const attempt = (callsPerBatch.get(firstIndex) ?? 0) + 1
+        callsPerBatch.set(firstIndex, attempt)
+
+        const items = batch.map((passage) => ({
+          index: passage.index,
+          topics: ['prosedur'],
+          tags: [`inc-${passage.index}`],
+        }))
+
+        return firstIndex === 0 && attempt === 1 ? items.slice(0, -1) : items
+      },
+    )
+
+    assert.equal(callsPerBatch.get(0), 2)
+    assert.equal(callsPerBatch.get(8), 1)
+    assert.deepEqual(
+      enriched.map((item) => item.tags),
+      passages.map((passage) => [`inc-${passage.index}`]),
+    )
+  })
+
+  it('enriches in batches of 8 with at most 3 in flight and maps results by index', async () => {
+    const passages: PassageDraft[] = Array.from({ length: 25 }, (_, index) => ({
+      index,
+      heading: `H${index}`,
+      text: `T${index}`,
+      pageStart: 1,
+      pageEnd: 1,
+    }))
+    const batchSizes: number[] = []
+    let inFlight = 0
+    let maxInFlight = 0
+
+    const enriched = await enrichPassages(
+      passages,
+      { title: 'Perda Uji', type: 'Perda', area: 'Kota Surabaya' },
+      async (batch) => {
+        batchSizes.push(batch.length)
+        inFlight += 1
+        maxInFlight = Math.max(maxInFlight, inFlight)
+
+        try {
+          await new Promise((resolve) => setTimeout(resolve, batch[0].index === 0 ? 60 : 20))
+
+          return [...batch].reverse().map((passage) => ({
+            index: passage.index,
+            topics: ['substansi_teknis'],
+            tags: [`idx-${passage.index}`],
+          }))
+        } finally {
+          inFlight -= 1
+        }
+      },
+    )
+
+    assert.deepEqual(
+      batchSizes.sort((a, b) => a - b),
+      [1, 8, 8, 8],
+    )
+    assert.equal(maxInFlight, 3)
+    assert.deepEqual(
+      enriched.map((item) => item.tags),
+      passages.map((passage) => [`idx-${passage.index}`]),
+    )
+  })
+
   it('does not call the enricher when abortSignal is already aborted', async () => {
     const controller = new AbortController()
     controller.abort(new Error('Cancelled before start'))

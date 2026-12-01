@@ -8,7 +8,7 @@ import type {
   SearchLibraryToolResult,
 } from '../../types'
 import { getEmbeddingModel } from '../../utils/embedding'
-import { stripEnrichmentLines } from '../../utils/passage-enrichment'
+import { quoteFromPassageText } from '../../utils/passage-enrichment'
 import { ensurePassageStore } from '../../utils/qdrant'
 
 export const LIBRARY_SEARCH_UNAVAILABLE_RESULT: SearchLibraryError = {
@@ -93,16 +93,6 @@ export async function searchLibraryForTool({
   }
 }
 
-function readStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined
-  }
-
-  const items = value.filter((item): item is string => typeof item === 'string')
-
-  return items.length > 0 ? items : undefined
-}
-
 function toPassage({
   id,
   score,
@@ -113,12 +103,6 @@ function toPassage({
   'ref'
 > {
   if (!metadata) throw new Error(`Passage ${id} has no payload in Qdrant`)
-
-  const headingPrefix = `${metadata.heading}\n`
-  const rawQuote = document.text.startsWith(headingPrefix)
-    ? document.text.slice(headingPrefix.length)
-    : document.text
-  const payload = metadata as Record<string, unknown>
 
   return {
     passageId: id,
@@ -132,10 +116,7 @@ function toPassage({
     pageStart: metadata.pageStart,
     pageEnd: metadata.pageEnd,
     heading: metadata.heading,
-    quote: stripEnrichmentLines(rawQuote, {
-      topics: readStringArray(payload.topics),
-      tags: readStringArray(payload.tags),
-    }),
+    quote: quoteFromPassageText(document.text, metadata),
     score,
   }
 }
