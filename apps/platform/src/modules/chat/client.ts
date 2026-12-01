@@ -60,7 +60,6 @@ function lastUserText(request: ClientStreamRequest) {
     .join('')
 }
 
-// The turn id travels as metadata on the user message, so a retry resends the same id.
 function lastUserTurnId(request: ClientStreamRequest) {
   const turnId = lastUserMessage(request)?.metadata?.turnId
 

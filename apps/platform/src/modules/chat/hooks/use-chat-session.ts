@@ -179,10 +179,26 @@ export function useChatSession({
     }
   }, [failure, setMessages])
 
-  // The stream ended without a completed run or an error: treat it as retryable.
-  if (turn.phase === 'running' && status === 'ready') {
-    dispatchTurn({ type: 'failed', failure: { kind: 'retryable', error: undefined } })
-  }
+  const turnObservedActiveRef = useRef(false)
+
+  useEffect(() => {
+    if (turn.phase !== 'running') {
+      turnObservedActiveRef.current = false
+
+      return
+    }
+
+    if (status === 'submitted' || status === 'streaming') {
+      turnObservedActiveRef.current = true
+
+      return
+    }
+
+    if (turnObservedActiveRef.current && status === 'ready') {
+      turnObservedActiveRef.current = false
+      dispatchTurn({ type: 'failed', failure: { kind: 'retryable', error: undefined } })
+    }
+  }, [turn.phase, status])
 
   const send = useCallback(
     async (text: string) => {
@@ -195,7 +211,11 @@ export function useChatSession({
       const next = turnToSend(turn, trimmed, crypto.randomUUID())
 
       if (turn.phase === 'failed') {
-        setMessages((current) => current.slice(0, lastUserIndex(current)))
+        setMessages((current) => {
+          const index = lastUserIndex(current)
+
+          return index === -1 ? current : current.slice(0, index)
+        })
       }
 
       dispatchTurn({ type: 'send', turn: next })
