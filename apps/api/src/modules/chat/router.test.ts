@@ -1189,6 +1189,7 @@ describe('chat router', () => {
       storageUri: 'file:///nonexistent.pdf',
       pageCount: 1,
       ingestStatus: 'ready',
+      indexedAt: new Date(),
     })
 
     const response = await post(unused, analyst, {
