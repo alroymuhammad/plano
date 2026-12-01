@@ -2,7 +2,7 @@
 
 ## Structure
 
-Each package is `package.json` + `index.ts` (add files only as needed). Named `@plano/<name>`.
+Each package lives in `packages/<name>/` as `package.json` + `index.ts` (add files only as needed), named `@plano/<name>`.
 
 ## Rules
 

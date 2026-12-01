@@ -9,6 +9,7 @@ packages/agents     Anvia agents
 packages/ui         shared UI
 packages/observability  logging / tracing
 packages/db         persistence
+packages/shared         types and helpers used across apps and packages
 tooling/            repo tooling (oxlint plugin)
 lens/               self-hosted Anvia Lens (docker compose)
 ```
