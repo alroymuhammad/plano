@@ -197,6 +197,12 @@ export function createLibraryService({
     existing: { id: string; storageUri: string },
     bytes: Buffer,
   ): Promise<{ outcome: 'queued' | 'duplicate'; document: LibraryDocument } | null> {
+    if (removals.has(existing.id)) {
+      const current = await library.findDocumentForAnalyst(analystId, existing.id)
+
+      return current ? { outcome: 'duplicate', document: withoutStorage(current) } : null
+    }
+
     await writeFile(fileURLToPath(existing.storageUri), bytes)
     const claimed = await library.claimFailedForIngest(existing.id)
 
@@ -355,6 +361,10 @@ export function createLibraryService({
 
     if (!fileExists) {
       return { status: 'missing_file' }
+    }
+
+    if (removals.has(documentId)) {
+      return { status: 'conflict' }
     }
 
     const document = await library.claimFailedForIngest(documentId)
