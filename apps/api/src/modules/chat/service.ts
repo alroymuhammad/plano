@@ -8,14 +8,20 @@ import {
   type LibraryScope,
   type MentionedLibraryDocument,
 } from '@plano/agents'
-import { createLibraryStore, schema, type createMemoryStore, type Db } from '@plano/db'
+import {
+  createLibraryStore,
+  deleteSessionMemory,
+  schema,
+  type createMemoryStore,
+  type Db,
+} from '@plano/db'
 import {
   appendUniqueChatSources,
   citedLibrarySources,
   parseLibraryPassageSource,
   parseWebChatSource,
 } from '@plano/shared'
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import {
   MAX_AUTO_TITLE_LENGTH,
   type ChatMessage,
@@ -29,7 +35,7 @@ import {
   type WebChatSource,
 } from './schema'
 
-const { agentMemorySessions, agentMemoryWrites, chatMessage, chatThread } = schema
+const { chatMessage, chatThread } = schema
 
 const threadColumns = {
   id: chatThread.id,
@@ -233,19 +239,7 @@ export async function deleteThread(db: Db, analystId: string, id: string): Promi
       return false
     }
 
-    const sessions = await tx
-      .delete(agentMemorySessions)
-      .where(and(eq(agentMemorySessions.sessionId, id), eq(agentMemorySessions.userId, analystId)))
-      .returning({ scopeKey: agentMemorySessions.scopeKey })
-
-    if (sessions.length > 0) {
-      await tx.delete(agentMemoryWrites).where(
-        inArray(
-          agentMemoryWrites.scopeKey,
-          sessions.map((session) => session.scopeKey),
-        ),
-      )
-    }
+    await deleteSessionMemory(tx, analystId, id)
 
     return true
   })

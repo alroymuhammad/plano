@@ -1,6 +1,6 @@
 export * as schema from './schema'
 export { createDb } from './client'
 export type { ChatSource, Db, LibraryChatSource, WebChatSource } from './types'
-export { createMemoryStore } from './anvia-memory'
+export { createMemoryStore, deleteSessionMemory } from './anvia-memory'
 export { createLibraryStore } from './library'
 export type { LibraryStore } from './library'
