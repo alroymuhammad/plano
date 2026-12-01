@@ -3,6 +3,7 @@ import type { Db } from '@plano/db'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
+import { requireSession, type GetSession } from '../../auth'
 import {
   libraryDocumentIdParam,
   MAX_UPLOAD_BYTES,
@@ -16,8 +17,6 @@ import {
   type IngestLibraryDocument,
   type UpdateLibraryDocumentTitle,
 } from './service'
-
-export type GetSession = (headers: Headers) => Promise<{ user: { id: string } } | null>
 
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 
@@ -45,16 +44,7 @@ export function createLibraryModule({
   })
 
   const router = new Hono<{ Variables: { analystId: string } }>()
-    .use(async (c, next) => {
-      const session = await getSession(c.req.raw.headers)
-
-      if (!session) {
-        throw new HTTPException(401, { message: 'Unauthorized' })
-      }
-
-      c.set('analystId', session.user.id)
-      await next()
-    })
+    .use(requireSession(getSession))
     .get('/', async (c) => c.json({ documents: await service.list(c.var.analystId) }))
     .post(
       '/upload',

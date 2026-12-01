@@ -2,6 +2,7 @@ import { createClientStreamResponse } from '@anvia/server'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+import { requireSession, type GetSession } from '../../auth'
 import { chatTurnInput, renameThreadInput, threadIdParam } from './schema'
 import {
   deleteThread,
@@ -14,22 +15,11 @@ import {
   type ChatDeps,
 } from './service'
 
-export type GetSession = (headers: Headers) => Promise<{ user: { id: string } } | null>
-
 export function createChatRouter({ getSession, ...deps }: ChatDeps & { getSession: GetSession }) {
   const { db } = deps
 
   return new Hono<{ Variables: { analystId: string } }>()
-    .use(async (c, next) => {
-      const session = await getSession(c.req.raw.headers)
-
-      if (!session) {
-        throw new HTTPException(401, { message: 'Unauthorized' })
-      }
-
-      c.set('analystId', session.user.id)
-      await next()
-    })
+    .use(requireSession(getSession))
     .get('/threads', async (c) => c.json({ threads: await listThreads(db, c.var.analystId) }))
     .get('/threads/:id', zValidator('param', threadIdParam), async (c) => {
       const result = await getThreadWithMessages(db, c.var.analystId, c.req.valid('param').id)

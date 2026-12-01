@@ -19,6 +19,7 @@ apps/api/src/
 - `service.ts` has no Hono imports (no `c`, no `Context`). Plain functions in, plain data out.
 - `schema.ts` is the single source of input/output shapes. Infer types with `z.infer`.
 - Every request body, query and param goes through `zValidator`.
+- Routes that need a signed-in Analyst start with `.use(requireSession(getSession))` from `src/auth.ts`, which also sets `analystId`.
 - Each router is mounted in `src/index.ts` with `app.route('/{module-name}', router)`.
 - Throw `HTTPException` for expected errors.
 - Every module has all three files. Don't add more until a file gets unwieldy.

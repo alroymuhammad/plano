@@ -1,11 +1,9 @@
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
-import { HTTPException } from 'hono/http-exception'
 import { streamSSE } from 'hono/streaming'
+import { requireSession, type GetSession } from '../../auth'
 import { findDocumentsInput, type FindDocumentsEvent } from './schema'
 import { FindDocumentsFailedError, findDocuments, type RunFindDocuments } from './service'
-
-export type GetSession = (headers: Headers) => Promise<{ user: { id: string } } | null>
 
 export function createFindDocumentsRouter({
   getSession,
@@ -14,16 +12,8 @@ export function createFindDocumentsRouter({
   getSession: GetSession
   runFindDocuments: RunFindDocuments
 }) {
-  return new Hono()
-    .use(async (c, next) => {
-      const session = await getSession(c.req.raw.headers)
-
-      if (!session) {
-        throw new HTTPException(401, { message: 'Unauthorized' })
-      }
-
-      await next()
-    })
+  return new Hono<{ Variables: { analystId: string } }>()
+    .use(requireSession(getSession))
     .post('/', zValidator('json', findDocumentsInput), (c) => {
       const { prompt } = c.req.valid('json')
 
