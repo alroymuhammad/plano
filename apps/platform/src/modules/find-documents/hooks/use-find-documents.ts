@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FindDocumentsRequestError, findDocuments } from '../client'
+import { ApiRequestError } from '../../../lib/api'
+import { findDocuments } from '../client'
 import type { FindDocumentsState, LevelFilter } from '../types'
 
 const RECENT_SEARCHES_KEY = 'plano.findDocuments.recentSearches'
@@ -96,7 +97,7 @@ export function useFindDocuments() {
         }
 
         const message =
-          error instanceof FindDocumentsRequestError
+          error instanceof ApiRequestError
             ? error.message
             : 'Couldn’t reach Plano. Check your connection and try again.'
 

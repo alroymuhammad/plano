@@ -1,6 +1,6 @@
 import { appendUniqueChatSources, isSafeExternalUrl, parseChatSource } from '@plano/shared'
 import { createHttpClientTransport, type ClientStreamRequest, type UIMessage } from '@plano/ui/chat'
-import { apiFetch } from '../../lib/api'
+import { apiJson } from '../../lib/api'
 import type { ChatDocumentContext, ChatSource, ChatThread, PersistedChatMessage } from './types'
 
 export { isSafeExternalUrl }
@@ -10,37 +10,15 @@ export const MAX_THREAD_TITLE_LENGTH = 200
 export const MAX_DOCUMENT_TITLE_LENGTH = 200
 export const MAX_DOCUMENT_CONTEXT_LENGTH = 12_000
 
-export class ChatRequestError extends Error {
-  status: number
-
-  constructor(status: number) {
-    super(`Chat request failed with status ${status}`)
-    this.status = status
-  }
-}
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await apiFetch(`/api/chat${path}`, {
-    ...init,
-    headers: { 'content-type': 'application/json' },
-  })
-
-  if (!response.ok) {
-    throw new ChatRequestError(response.status)
-  }
-
-  return response.json()
-}
-
 export async function listChatThreads(): Promise<ChatThread[]> {
-  return (await request<{ threads: ChatThread[] }>('/threads')).threads
+  return (await apiJson<{ threads: ChatThread[] }>('/api/chat/threads')).threads
 }
 
 export async function getChatThread(
   id: string,
 ): Promise<{ thread: ChatThread; messages: PersistedChatMessage[] }> {
-  return request<{ thread: ChatThread; messages: PersistedChatMessage[] }>(
-    `/threads/${encodeURIComponent(id)}`,
+  return apiJson<{ thread: ChatThread; messages: PersistedChatMessage[] }>(
+    `/api/chat/threads/${encodeURIComponent(id)}`,
   )
 }
 
@@ -48,15 +26,16 @@ export async function renameChatThread(id: string, title: string): Promise<ChatT
   const body = JSON.stringify({ title })
 
   return (
-    await request<{ thread: ChatThread }>(`/threads/${encodeURIComponent(id)}`, {
+    await apiJson<{ thread: ChatThread }>(`/api/chat/threads/${encodeURIComponent(id)}`, {
       method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
       body,
     })
   ).thread
 }
 
 export async function deleteChatThread(id: string): Promise<void> {
-  await request<{ deleted: true; id: string }>(`/threads/${encodeURIComponent(id)}`, {
+  await apiJson<{ deleted: true; id: string }>(`/api/chat/threads/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   })
 }
@@ -180,18 +159,4 @@ export function threadFromData(data: unknown): { id: string; title: string } | n
 
 export function isChatTurnError(error: unknown) {
   return error instanceof Error && error.name === 'ChatTurnError'
-}
-
-export function isUnauthorized(error: unknown) {
-  if (error instanceof ChatRequestError) {
-    return error.status === 401
-  }
-
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'response' in error &&
-    error.response instanceof Response &&
-    error.response.status === 401
-  )
 }

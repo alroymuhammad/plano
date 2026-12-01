@@ -1,13 +1,7 @@
 import { messageText, useChat, type UIMessage } from '@plano/ui/chat'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { notifyUnauthorized } from '../../../lib/api'
-import {
-  createChatTransport,
-  getChatThread,
-  isUnauthorized,
-  threadFromData,
-  toUIMessage,
-} from '../client'
+import { isUnauthorizedError, notifyUnauthorized } from '../../../lib/api'
+import { createChatTransport, getChatThread, threadFromData, toUIMessage } from '../client'
 import type { ActiveDocumentBridge, ChatActivity, ChatThread, MentionableDocument } from '../types'
 
 function lastUserIndex(messages: readonly UIMessage[]) {
@@ -187,7 +181,7 @@ export function useChatSession({
       return
     }
 
-    if (isUnauthorized(chatError)) {
+    if (isUnauthorizedError(chatError)) {
       notifyUnauthorized()
     }
 
