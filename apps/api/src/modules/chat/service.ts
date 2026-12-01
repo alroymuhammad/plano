@@ -11,6 +11,7 @@ import {
 import { createLibraryStore, schema, type createMemoryStore, type Db } from '@plano/db'
 import {
   appendUniqueChatSources,
+  citedLibrarySources,
   parseLibraryPassageSource,
   parseWebChatSource,
 } from '@plano/shared'
@@ -373,8 +374,9 @@ export async function* streamChatTurn(
     agentTools.libraryScope = libraryScope
   }
 
-  const sources: ChatSource[] = []
-  const seenSources = new Set<string>()
+  const webSources: ChatSource[] = []
+  const seenWebSources = new Set<string>()
+  const retrievedLibrarySources: LibraryChatSource[] = []
   const events = agentToClientStream({
     events: runChatAgent({
       prompt: buildAgentPrompt(message, {
@@ -403,11 +405,11 @@ export async function* streamChatTurn(
 
     if (event.type === 'tool_result' && event.result.status === 'success') {
       if (event.toolName === webSearchTool.name) {
-        appendUniqueChatSources(sources, seenSources, extractWebSources(event.result.output))
+        appendUniqueChatSources(webSources, seenWebSources, extractWebSources(event.result.output))
       }
 
       if (event.toolName === SEARCH_LIBRARY_TOOL_NAME) {
-        appendUniqueChatSources(sources, seenSources, extractLibrarySources(event.result.output))
+        retrievedLibrarySources.push(...extractLibrarySources(event.result.output))
       }
     }
 
@@ -416,10 +418,13 @@ export async function* streamChatTurn(
       continue
     }
 
+    const reply = event.text ?? ''
+    const sources = [...citedLibrarySources(reply, retrievedLibrarySources), ...webSources]
+
     try {
       await persistCompletedTurn(db, analystId, thread, {
         message,
-        reply: event.text ?? '',
+        reply,
         sources: sources.length > 0 ? sources : null,
         startedAt,
       })

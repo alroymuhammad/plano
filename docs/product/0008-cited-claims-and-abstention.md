@@ -1,6 +1,6 @@
 # 0008 — Every claim cited, or no answer
 
-Status: accepted
+Status: accepted; version clause superseded by 0015
 Date: 2026-11-20
 
 ## Problem

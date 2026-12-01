@@ -24,7 +24,7 @@ Canonical product terms. Use them in UI, code, and docs, and avoid the listed sy
 - **Library**: an Analyst's own collection of Library Documents, shared across their sessions. _Avoid_: corpus, knowledge base.
 - **Library Document**: an uploaded or imported regulatory/reference PDF stored in an Analyst's Library (backed by pages and Passages). Distinct from an Analysis Document. _Avoid_: source file, attachment.
 - **Ingestion Status**: the processing state of a Library Document (`ingesting`, `ready`, or `failed`). Only `ready` Library Documents can be searched or mentioned in AI Chat. _Avoid_: upload state, index status.
-- **Library Citation**: a verifiable reference to a Passage from a Library Document (document title, page span, heading, and verbatim quote) attached to an AI Chat answer. _Avoid_: footnote, reference chip.
+- **Library Citation**: a verifiable reference to a Passage from a Library Document (document title, page span, heading, and verbatim quote) attached to an AI Chat answer. Only Passages the answer cites with an inline marker such as [1] become Library Citations (product 0015). _Avoid_: footnote, reference chip.
 - **Abstention**: AI Chat saying the evidence is missing (and offering Find Documents) instead of answering, when the Library Documents in scope don't support an answer. _Avoid_: refusal, fallback, "I don't know".
 - **Find Documents**: finding candidate documents outside the Library, ranked by Source Credibility, and importing them only after confirmation. Formerly "Document Discovery". See [0009](0009-find-documents-by-jurisdiction-level.md). _Avoid_: Document Discovery, discovery, crawl, scrape.
 - **Documents Result**: the list Find Documents returns, grouped by Jurisdiction Level. _Avoid_: search results, hits.

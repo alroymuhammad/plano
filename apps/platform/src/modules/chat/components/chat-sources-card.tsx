@@ -31,7 +31,11 @@ function LibraryCitationItem({ source }: { source: LibraryChatSource }) {
     <li className="min-w-0 rounded-md border border-[#E6EDF4] bg-[#F8FAFC] p-2">
       <div className="flex items-start justify-between gap-1.5">
         <span className="flex min-w-0 items-start gap-1.5 text-xs font-medium leading-snug text-[#1B3B5C]">
-          <BookOpen className="mt-0.5 size-3 shrink-0 text-[#5E7287]" />
+          {source.ref === undefined ? (
+            <BookOpen className="mt-0.5 size-3 shrink-0 text-[#5E7287]" />
+          ) : (
+            <span className="shrink-0 tabular-nums text-[#5E7287]">[{source.ref}]</span>
+          )}
           <span className="min-w-0 break-words">{source.documentTitle}</span>
         </span>
         <span className="shrink-0 rounded bg-[#E8F0F8] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[#1B3B5C]">

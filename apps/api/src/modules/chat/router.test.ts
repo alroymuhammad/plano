@@ -1026,81 +1026,60 @@ describe('chat router', () => {
     }
   })
 
-  it('streams and persists deduplicated Library Citations alongside web sources', async () => {
-    const analyst = randomUUID()
-    await db
-      .insert(schema.user)
-      .values({ id: analyst, name: 'RagCitations', email: `${analyst}@test.plano` })
-    let received: RunOptions | undefined
-    const libraryResult = [
-      {
-        passageId: 'doc-1:0',
-        document: {
-          id: 'doc-1',
-          title: 'Perda Surabaya 3/2025',
-          type: 'Perda',
-          number: '3',
-          year: 2025,
-        },
-        pageStart: 12,
-        pageEnd: 13,
-        heading: 'Perda Surabaya 3/2025 › BAB IV › Pasal 18',
-        quote: 'Pasal 18\nKoefisien Dasar Bangunan maksimal sebesar 60%.',
-        score: 0.94,
+  function libraryPassage(ref: number, page: number, quote: string) {
+    return {
+      passageId: `doc-1:${ref}`,
+      ref,
+      document: {
+        id: 'doc-1',
+        title: 'Perda Surabaya 3/2025',
+        type: 'Perda',
+        number: '3',
+        year: 2025,
       },
-      {
-        passageId: 'doc-1:0',
-        document: {
-          id: 'doc-1',
-          title: 'Perda Surabaya 3/2025',
-          type: 'Perda',
-          number: '3',
-          year: 2025,
-        },
-        pageStart: 12,
-        pageEnd: 13,
-        heading: 'Perda Surabaya 3/2025 › BAB IV › Pasal 18',
-        quote: 'Pasal 18\nKoefisien Dasar Bangunan maksimal sebesar 60%.',
-        score: 0.91,
-      },
-    ]
-    const webResult = {
-      text: 'Web summary',
-      sources: [
-        {
-          title: 'JDIH Surabaya',
-          url: 'https://jdih.surabaya.go.id/perda-3-2025',
-          snippet: 'Ringkasan Perda 3/2025.',
-        },
-      ],
+      pageStart: page,
+      pageEnd: page,
+      heading: `Perda Surabaya 3/2025 › Pasal ${page}`,
+      quote,
+      score: 0.9,
     }
-    const run: RunChatAgent = async function* (options) {
-      received = options
-      yield {
-        type: 'tool_result',
-        turn: 1,
-        toolName: 'searchLibrary',
-        toolCallId: 'call_lib_1',
-        internalCallId: 'icall_lib_1',
-        args: JSON.stringify({ query: 'KDB maksimal' }),
-        result: JSON.stringify(libraryResult),
-        output: { type: 'json', value: libraryResult },
-      } as AgentEvent
-      yield {
-        type: 'tool_result',
-        turn: 1,
-        toolName: 'webSearch',
-        toolCallId: 'call_web_1',
-        internalCallId: 'icall_web_1',
-        args: JSON.stringify({ query: 'Perda 3/2025 Surabaya' }),
-        result: JSON.stringify(webResult),
-        output: { type: 'json', value: webResult },
-      } as AgentEvent
-      yield { type: 'text_delta', turn: 2, delta: 'KDB maksimal adalah 60%.' } as AgentEvent
+  }
+
+  function libraryCitation(ref: number, page: number, quote: string) {
+    return {
+      kind: 'library',
+      documentId: 'doc-1',
+      documentTitle: 'Perda Surabaya 3/2025',
+      pageStart: page,
+      pageEnd: page,
+      heading: `Perda Surabaya 3/2025 › Pasal ${page}`,
+      quote,
+      ref,
+    }
+  }
+
+  function citingAgent(reply: string, toolResults: Array<{ toolName: string; value: unknown }>) {
+    const run: RunChatAgent & { received?: RunOptions } = async function* (options) {
+      run.received = options
+
+      for (const [index, { toolName, value }] of toolResults.entries()) {
+        yield {
+          type: 'tool_result',
+          turn: 1,
+          toolName,
+          toolCallId: `call_${index}`,
+          internalCallId: `icall_${index}`,
+          args: JSON.stringify({ query: 'q' }),
+          result: JSON.stringify(value),
+          output: { type: 'json', value },
+        } as AgentEvent
+      }
+
+      yield { type: 'text_delta', turn: 2, delta: reply } as AgentEvent
       yield {
         type: 'response',
-        text: 'KDB maksimal adalah 60%.',
-        output: 'KDB maksimal adalah 60%.',
+        text: reply,
+        output: reply,
         usage: {
           inputTokens: 1,
           outputTokens: 1,
@@ -1111,16 +1090,69 @@ describe('chat router', () => {
       } as AgentEvent
     }
 
+    return run
+  }
+
+  async function savedSourcesOf(analyst: string, run: RunChatAgent) {
+    const response = await post(run, analyst, {
+      message: 'Berapa KDB maksimal di Perda 3/2025?',
+      tools: { webSearch: true, librarySearch: true },
+    })
+    const events = parseEvents(await response.text())
+
+    assert.equal(response.status, 200)
+
+    const [thread] = await threadsOf(analyst)
+    const saved = await messagesOf(thread.id)
+    const detailRes = await chatRequest(`/threads/${thread.id}`, analyst)
+    const detail = (await detailRes.json()) as {
+      messages: Array<{ role: string; sources: unknown }>
+    }
+
+    return {
+      streamed: events.find((event) => event.type === 'data' && event.name === 'sources')?.data,
+      saved: saved[1].sources,
+      reloaded: detail.messages[1].sources,
+    }
+  }
+
+  it('saves only the cited Library Citations, in first-use order and deduplicated, before web sources', async () => {
+    const analyst = randomUUID()
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'RagCitations', email: `${analyst}@test.plano` })
+    const run = citingAgent(
+      'KDB maksimal 60% [3]. Berlaku untuk zona perumahan [1][3]. Lihat juga [9].',
+      [
+        {
+          toolName: 'searchLibrary',
+          value: [
+            libraryPassage(1, 12, 'Zona perumahan.'),
+            libraryPassage(2, 14, 'Tidak dikutip.'),
+          ],
+        },
+        {
+          toolName: 'searchLibrary',
+          value: [libraryPassage(2, 14, 'Tidak dikutip.'), libraryPassage(3, 18, 'KDB 60%.')],
+        },
+        {
+          toolName: 'webSearch',
+          value: {
+            text: 'Web summary',
+            sources: [
+              {
+                title: 'JDIH Surabaya',
+                url: 'https://jdih.surabaya.go.id/perda-3-2025',
+                snippet: 'Ringkasan Perda 3/2025.',
+              },
+            ],
+          },
+        },
+      ],
+    )
     const expectedSources = [
-      {
-        kind: 'library',
-        documentId: 'doc-1',
-        documentTitle: 'Perda Surabaya 3/2025',
-        pageStart: 12,
-        pageEnd: 13,
-        heading: 'Perda Surabaya 3/2025 › BAB IV › Pasal 18',
-        quote: 'Pasal 18\nKoefisien Dasar Bangunan maksimal sebesar 60%.',
-      },
+      libraryCitation(3, 18, 'KDB 60%.'),
+      libraryCitation(1, 12, 'Zona perumahan.'),
       {
         kind: 'web',
         title: 'JDIH Surabaya',
@@ -1130,36 +1162,39 @@ describe('chat router', () => {
     ]
 
     try {
-      const response = await post(run, analyst, {
-        message: 'Berapa KDB maksimal di Perda 3/2025?',
-        tools: { webSearch: true, librarySearch: true },
-      })
-      const events = parseEvents(await response.text())
+      const sources = await savedSourcesOf(analyst, run)
 
-      assert.equal(response.status, 200)
-      assert.deepEqual(received!.tools, {
+      assert.deepEqual(run.received!.tools, {
         webSearch: true,
         librarySearch: true,
         libraryScope: { documentIds: [], mentionedDocuments: [] },
       })
+      assert.deepEqual(sources.streamed, expectedSources)
+      assert.deepEqual(sources.saved, expectedSources)
+      assert.deepEqual(sources.reloaded, expectedSources)
+    } finally {
+      await db.delete(schema.user).where(eq(schema.user.id, analyst))
+    }
+  })
 
-      const sourcesEvent = events.find((event) => event.type === 'data' && event.name === 'sources')
+  it('saves no Library Citations for an answer without markers or with only unretrieved ones', async () => {
+    const analyst = randomUUID()
+    await db
+      .insert(schema.user)
+      .values({ id: analyst, name: 'RagNoMarkers', email: `${analyst}@test.plano` })
+    const retrieved = [libraryPassage(1, 12, 'Zona perumahan.')]
 
-      assert.ok(sourcesEvent)
-      assert.deepEqual(sourcesEvent.data, expectedSources)
+    try {
+      for (const reply of ['Library tidak memuat jawabannya.', 'KDB maksimal 60% [4].']) {
+        const sources = await savedSourcesOf(
+          analyst,
+          citingAgent(reply, [{ toolName: 'searchLibrary', value: retrieved }]),
+        )
 
-      const [thread] = await threadsOf(analyst)
-      const saved = await messagesOf(thread.id)
-
-      assert.deepEqual(saved[1].sources, expectedSources)
-
-      const detailRes = await chatRequest(`/threads/${thread.id}`, analyst)
-      const detail = (await detailRes.json()) as {
-        messages: Array<{ role: string; sources: unknown }>
+        assert.equal(sources.streamed, undefined, reply)
+        assert.equal(sources.saved, null, reply)
+        await db.delete(schema.chatThread).where(eq(schema.chatThread.analystId, analyst))
       }
-
-      assert.equal(detailRes.status, 200)
-      assert.deepEqual(detail.messages[1].sources, expectedSources)
     } finally {
       await db.delete(schema.user).where(eq(schema.user.id, analyst))
     }

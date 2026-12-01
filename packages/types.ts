@@ -13,6 +13,7 @@ export type LibraryChatSource = {
   pageEnd: number
   heading: string
   quote: string
+  ref?: number
 }
 
 export type ChatSource = WebChatSource | LibraryChatSource

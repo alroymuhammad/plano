@@ -81,7 +81,7 @@ export function parseLibraryChatSource(entry: unknown): LibraryChatSource | null
     return null
   }
 
-  return {
+  const source: LibraryChatSource = {
     kind: 'library',
     documentId,
     documentTitle,
@@ -90,6 +90,12 @@ export function parseLibraryChatSource(entry: unknown): LibraryChatSource | null
     heading,
     quote,
   }
+
+  if (typeof record.ref === 'number' && Number.isInteger(record.ref) && record.ref >= 1) {
+    source.ref = record.ref
+  }
+
+  return source
 }
 
 export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | null {
@@ -113,7 +119,33 @@ export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | n
     pageEnd: record.pageEnd,
     heading: record.heading,
     quote: record.quote,
+    ref: record.ref,
   })
+}
+
+const CITATION_MARKER_PATTERN = /\[(\d+(?:\s*,\s*\d+)*)\]/g
+
+export function citationRefs(text: string): number[] {
+  const refs: number[] = []
+
+  for (const match of text.matchAll(CITATION_MARKER_PATTERN)) {
+    for (const ref of match[1].split(',').map(Number)) {
+      if (!refs.includes(ref)) {
+        refs.push(ref)
+      }
+    }
+  }
+
+  return refs
+}
+
+export function citedLibrarySources(
+  text: string,
+  retrieved: LibraryChatSource[],
+): LibraryChatSource[] {
+  const byRef = new Map(retrieved.map((source) => [source.ref, source]))
+
+  return citationRefs(text).flatMap((ref) => byRef.get(ref) ?? [])
 }
 
 export function parseChatSource(entry: unknown): ChatSource | null {
