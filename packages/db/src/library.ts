@@ -210,5 +210,3 @@ export function createLibraryStore(db: Db) {
     },
   }
 }
-
-export type LibraryStore = ReturnType<typeof createLibraryStore>
