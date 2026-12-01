@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-ro
 import { DocumentEditor } from '../../../modules/documents/components/document-editor'
 import { useActiveDocument } from '../../../modules/documents/hooks/use-active-document'
 import { useDocumentDraft } from '../../../modules/documents/hooks/use-document-draft'
-import { useWorkspaceHeader } from '../../../modules/documents/hooks/use-workspace-header'
+import { useWorkspaceHeader } from '../-workspace-header'
 
 export const Route = createFileRoute('/_authenticated/document/')({
   component: NewDocumentRoute,

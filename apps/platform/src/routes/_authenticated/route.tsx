@@ -43,10 +43,7 @@ import {
   DocumentsSyncContext,
   useDocumentsList,
 } from '../../modules/documents/hooks/use-documents-list'
-import {
-  WorkspaceHeaderContext,
-  type WorkspaceHeader,
-} from '../../modules/documents/hooks/use-workspace-header'
+import { WorkspaceHeaderContext, type WorkspaceHeader } from './-workspace-header'
 import type { SaveStatus } from '../../modules/documents/types'
 import { ChatPanel } from '../../modules/chat/components/chat-panel'
 import { useChatSession } from '../../modules/chat/hooks/use-chat-session'

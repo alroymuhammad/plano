@@ -15,7 +15,7 @@ import {
   useDocumentDraft,
   type OpenedDocument,
 } from '../../../modules/documents/hooks/use-document-draft'
-import { useWorkspaceHeader } from '../../../modules/documents/hooks/use-workspace-header'
+import { useWorkspaceHeader } from '../-workspace-header'
 import { createWorkspaceErrorComponent } from '../../-error-view'
 
 const DocumentLoadError = createWorkspaceErrorComponent({
