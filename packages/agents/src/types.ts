@@ -174,6 +174,7 @@ export type PassageMetadata = {
 
 export type SearchLibraryPassage = {
   passageId: string
+  ref: number
   document: {
     id: string
     title: string

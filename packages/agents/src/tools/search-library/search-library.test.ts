@@ -311,6 +311,37 @@ describe('searchLibrary', () => {
     assert.deepEqual(results.map((result) => result.passageId).sort(), ownIds)
   })
 
+  it('numbers Passages with refs that stay fixed across the searches of one tool', async () => {
+    const turnTool = createSearchLibraryTool(analystId, { embeddingModel, collectionName })
+    const first = await turnTool.call({ query, documentIds: [own.documentId], topK: 3 })
+    const second = await turnTool.call({ query, topK: 20 })
+
+    assert.ok(Array.isArray(first) && Array.isArray(second))
+    assert.deepEqual(
+      first.map((result) => result.ref),
+      [1, 2, 3],
+    )
+
+    for (const result of first) {
+      assert.equal(second.find((hit) => hit.passageId === result.passageId)?.ref, result.ref)
+    }
+
+    const newRefs = second
+      .filter((hit) => !first.some((result) => result.passageId === hit.passageId))
+      .map((hit) => hit.ref)
+
+    assert.deepEqual(
+      newRefs,
+      newRefs.map((_, index) => index + 4),
+    )
+
+    const freshTool = createSearchLibraryTool(analystId, { embeddingModel, collectionName })
+    const fresh = await freshTool.call({ query, topK: 1 })
+
+    assert.ok(Array.isArray(fresh))
+    assert.equal(fresh[0].ref, 1)
+  })
+
   it('returns 8 Passages when topK is not given', async () => {
     const results = await tool.call({ query })
 

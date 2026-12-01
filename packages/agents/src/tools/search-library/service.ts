@@ -31,7 +31,7 @@ export async function searchLibrary({
   documentIds?: string[] | undefined
   topK: number
   abortSignal?: AbortSignal | undefined
-}): Promise<SearchLibraryPassage[]> {
+}): Promise<Omit<SearchLibraryPassage, 'ref'>[]> {
   const libraryScope = { analystId, confirmed: true, status: 'active' }
   const filter = documentIds ? { ...libraryScope, documentId: { in: documentIds } } : libraryScope
 
@@ -60,10 +60,12 @@ export function clampDocumentIds(allowed: string[] | undefined, requested: strin
 export async function searchLibraryForTool({
   allowedDocumentIds,
   documentIds,
+  refs,
   abortSignal,
   ...options
 }: Parameters<typeof searchLibrary>[0] & {
   allowedDocumentIds?: string[] | undefined
+  refs: Map<string, number>
 }): Promise<SearchLibraryToolResult> {
   const scopedIds = clampDocumentIds(allowedDocumentIds, documentIds)
 
@@ -72,7 +74,14 @@ export async function searchLibraryForTool({
   }
 
   try {
-    return await searchLibrary({ ...options, documentIds: scopedIds, abortSignal })
+    const passages = await searchLibrary({ ...options, documentIds: scopedIds, abortSignal })
+
+    return passages.map((passage) => {
+      const ref = refs.get(passage.passageId) ?? refs.size + 1
+      refs.set(passage.passageId, ref)
+
+      return { ...passage, ref }
+    })
   } catch (error) {
     if (abortSignal?.aborted) {
       throw error
@@ -99,7 +108,10 @@ function toPassage({
   score,
   document,
   metadata,
-}: VectorSearchResult<TextDocument<PassageMetadata>, PassageMetadata>): SearchLibraryPassage {
+}: VectorSearchResult<TextDocument<PassageMetadata>, PassageMetadata>): Omit<
+  SearchLibraryPassage,
+  'ref'
+> {
   if (!metadata) throw new Error(`Passage ${id} has no payload in Qdrant`)
 
   const headingPrefix = `${metadata.heading}\n`

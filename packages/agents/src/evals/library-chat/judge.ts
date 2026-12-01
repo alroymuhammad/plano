@@ -58,7 +58,7 @@ function formatPassages(run: LibraryChatRun): string {
   return [...unique.values()]
     .map(
       (passage) =>
-        `[${passage.document.title}, pages ${passage.pageStart}-${passage.pageEnd}, ${passage.heading}]\n${passage.quote}`,
+        `[ref ${passage.ref}: ${passage.document.title}, pages ${passage.pageStart}-${passage.pageEnd}, ${passage.heading}]\n${passage.quote}`,
     )
     .join('\n\n')
 }

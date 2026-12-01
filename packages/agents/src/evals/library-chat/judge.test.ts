@@ -15,6 +15,7 @@ const signal = new AbortController().signal
 function makePassage(passageId: string, quote: string): SearchLibraryPassage {
   return {
     passageId,
+    ref: 1,
     document: { id: 'doc', title: 'Perwali 89/2024', type: 'Perwali', number: '89', year: 2024 },
     pageStart: 10,
     pageEnd: 10,

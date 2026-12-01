@@ -10,7 +10,7 @@ const MAX_TOP_K = 20
 
 function describeTool(scope: LibraryScope | undefined) {
   const base =
-    "Search the Analyst's Library of ready Library Documents. Returns the best matching Passages, each with its document, pages, heading, and a verbatim quote."
+    "Search the Analyst's Library of ready Library Documents. Returns the best matching Passages, each with its document, pages, heading, a verbatim quote, and a ref number. Cite a Passage by writing its ref as an inline marker, such as [3]; a Passage keeps its ref for the whole turn."
 
   if (!scope || scope.mentionedDocuments.length === 0) {
     return base
@@ -33,6 +33,8 @@ export function createSearchLibraryTool(
   analystId: string,
   { scope, ...options }: SearchLibraryOptions = {},
 ) {
+  const refs = new Map<string, number>()
+
   return createTool({
     name: SEARCH_LIBRARY_TOOL_NAME,
     description: describeTool(scope),
@@ -65,6 +67,7 @@ export function createSearchLibraryTool(
         query,
         documentIds,
         allowedDocumentIds: scope?.documentIds,
+        refs,
         topK,
         abortSignal,
       }),

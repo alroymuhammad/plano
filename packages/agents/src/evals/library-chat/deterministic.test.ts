@@ -22,6 +22,7 @@ const signal = new AbortController().signal
 function makePassage(overrides: Partial<SearchLibraryPassage> = {}): SearchLibraryPassage {
   return {
     passageId: `${PERWALI_DOC_ID}:1`,
+    ref: 1,
     document: {
       id: PERWALI_DOC_ID,
       title: 'Perwali Kota Surabaya Nomor 89 Tahun 2024',
