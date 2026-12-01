@@ -10,7 +10,7 @@ import {
   timestamp,
   unique,
 } from 'drizzle-orm/pg-core'
-import type { ChatSource } from './types'
+import type { ChatSource } from '@plano/shared'
 
 export const user = pgTable('user', {
   id: text().primaryKey(),
