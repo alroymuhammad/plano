@@ -514,58 +514,51 @@ describe('chat router', () => {
       }),
     ))
 
-  it('replays the stored reply for a resent turnId without running the agent or duplicating messages', async () => {
-    const analyst = randomUUID()
-    const turnId = randomUUID()
-    await db
-      .insert(schema.user)
-      .values({ id: analyst, name: 'Replay', email: `${analyst}@test.plano` })
+  it('replays the stored reply for a resent turnId without running the agent or duplicating messages', () =>
+    withAnalyst(async (analyst) => {
+      const turnId = randomUUID()
 
-    const first = await post(reply('Jawaban ', 'pertama.'), analyst, { turnId, message: 'Halo' })
-    await first.text()
-    const resent = await post(unused, analyst, { turnId, message: 'Halo' })
-    const events = parseEvents(await resent.text())
-    const [thread] = await threadsOf(analyst)
+      const first = await post(reply('Jawaban ', 'pertama.'), analyst, { turnId, message: 'Halo' })
+      await first.text()
+      const resent = await post(unused, analyst, { turnId, message: 'Halo' })
+      const events = parseEvents(await resent.text())
+      const [thread] = await threadsOf(analyst)
 
-    assert.equal(resent.status, 200)
-    assert.equal(
-      events
-        .filter((event) => event.type === 'text_delta')
-        .map((event) => event.delta)
-        .join(''),
-      'Jawaban pertama.',
-    )
-    assert.equal((await threadsOf(analyst)).length, 1)
-    assert.deepEqual(
-      (await messagesOf(thread.id)).map((row) => [row.role, row.content]),
-      [
-        ['user', 'Halo'],
-        ['assistant', 'Jawaban pertama.'],
-      ],
-    )
-  })
+      assert.equal(resent.status, 200)
+      assert.equal(
+        events
+          .filter((event) => event.type === 'text_delta')
+          .map((event) => event.delta)
+          .join(''),
+        'Jawaban pertama.',
+      )
+      assert.equal((await threadsOf(analyst)).length, 1)
+      assert.deepEqual(
+        (await messagesOf(thread.id)).map((row) => [row.role, row.content]),
+        [
+          ['user', 'Halo'],
+          ['assistant', 'Jawaban pertama.'],
+        ],
+      )
+    }))
 
-  it('returns 404 with code thread_not_found for a deleted thread', async () => {
-    const analyst = randomUUID()
-    await db
-      .insert(schema.user)
-      .values({ id: analyst, name: 'Deleted', email: `${analyst}@test.plano` })
+  it('returns 404 with code thread_not_found for a deleted thread', () =>
+    withAnalyst(async (analyst) => {
+      const first = await post(reply('Satu.'), analyst, { message: 'Hapus saya' })
+      await first.text()
+      const [thread] = await threadsOf(analyst)
+      const deleteRes = await chatRequest(`/threads/${thread.id}`, analyst, { method: 'DELETE' })
 
-    const first = await post(reply('Satu.'), analyst, { message: 'Hapus saya' })
-    await first.text()
-    const [thread] = await threadsOf(analyst)
-    const deleteRes = await chatRequest(`/threads/${thread.id}`, analyst, { method: 'DELETE' })
+      assert.equal(deleteRes.status, 200)
 
-    assert.equal(deleteRes.status, 200)
+      const response = await post(unused, analyst, { threadId: thread.id, message: 'Masih ada?' })
 
-    const response = await post(unused, analyst, { threadId: thread.id, message: 'Masih ada?' })
-
-    assert.equal(response.status, 404)
-    assert.deepEqual(await response.json(), {
-      error: 'Chat Thread not found',
-      code: 'thread_not_found',
-    })
-  })
+      assert.equal(response.status, 404)
+      assert.deepEqual(await response.json(), {
+        error: 'Chat Thread not found',
+        code: 'thread_not_found',
+      })
+    }))
 
   it('streams a sanitized error and saves nothing when the agent fails', () =>
     withAnalyst(async (analyst) => {

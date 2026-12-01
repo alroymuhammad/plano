@@ -200,8 +200,12 @@ export async function resolveLibraryScope(
   }
 }
 
-function assistantMessageId(turnId: string) {
-  return `${turnId}:reply`
+function userMessageId(analystId: string, turnId: string) {
+  return `${analystId}:${turnId}`
+}
+
+function assistantMessageId(analystId: string, turnId: string) {
+  return `${analystId}:${turnId}:reply`
 }
 
 export async function findStoredTurn(
@@ -218,7 +222,12 @@ export async function findStoredTurn(
     })
     .from(chatMessage)
     .innerJoin(chatThread, eq(chatThread.id, chatMessage.threadId))
-    .where(and(eq(chatThread.analystId, analystId), eq(chatMessage.id, assistantMessageId(turnId))))
+    .where(
+      and(
+        eq(chatThread.analystId, analystId),
+        eq(chatMessage.id, assistantMessageId(analystId, turnId)),
+      ),
+    )
 
   return row ?? null
 }
@@ -312,14 +321,14 @@ async function persistCompletedTurn(
 
     await tx.insert(chatMessage).values([
       {
-        id: turn.id ?? randomUUID(),
+        id: turn.id ? userMessageId(analystId, turn.id) : randomUUID(),
         threadId: thread.id,
         role: 'user',
         content: turn.message,
         createdAt: turn.startedAt,
       },
       {
-        id: turn.id ? assistantMessageId(turn.id) : randomUUID(),
+        id: turn.id ? assistantMessageId(analystId, turn.id) : randomUUID(),
         threadId: thread.id,
         role: 'assistant',
         content: turn.reply,
