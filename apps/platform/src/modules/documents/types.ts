@@ -6,4 +6,4 @@ export type AnalysisDocument = {
   updatedAt: string
 }
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+export type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'

@@ -1,15 +1,6 @@
 import { Input } from '@plano/ui/components/input'
 import { Separator } from '@plano/ui/components/separator'
 import { Textarea } from '@plano/ui/components/textarea'
-import { useLayoutEffect, useRef } from 'react'
-
-type FieldFocus = {
-  field: 'title' | 'content'
-  start: number | null
-  end: number | null
-}
-
-let carriedFocus: FieldFocus | null = null
 
 function countWords(text: string): number {
   const trimmed = text.trim()
@@ -28,7 +19,6 @@ export function DocumentEditor({
   onTitleChange,
   onContentChange,
   onTitleCommit,
-  continueFocus = false,
 }: {
   title: string
   content: string
@@ -36,35 +26,8 @@ export function DocumentEditor({
   onTitleChange: (value: string) => void
   onContentChange: (value: string) => void
   onTitleCommit: () => void
-  continueFocus?: boolean
 }) {
   const words = countWords(content)
-  const titleRef = useRef<HTMLInputElement>(null)
-  const contentRef = useRef<HTMLTextAreaElement>(null)
-
-  useLayoutEffect(() => {
-    const titleField = titleRef.current
-    const contentField = contentRef.current
-
-    if (continueFocus && carriedFocus) {
-      const field = carriedFocus.field === 'title' ? titleField : contentField
-      field?.focus()
-      field?.setSelectionRange(carriedFocus.start, carriedFocus.end)
-    }
-
-    return () => {
-      carriedFocus = null
-
-      for (const [field, element] of [
-        ['title', titleField],
-        ['content', contentField],
-      ] as const) {
-        if (element && element === document.activeElement) {
-          carriedFocus = { field, start: element.selectionStart, end: element.selectionEnd }
-        }
-      }
-    }
-  }, [continueFocus])
 
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
@@ -72,7 +35,6 @@ export function DocumentEditor({
         <p className="text-xs font-semibold uppercase tracking-wider text-[#1B3B5C]">Document</p>
 
         <Input
-          ref={titleRef}
           value={title}
           onChange={(event) => onTitleChange(event.target.value)}
           onBlur={onTitleCommit}
@@ -91,7 +53,6 @@ export function DocumentEditor({
         <Separator className="my-5 bg-[#E6EDF4]" />
 
         <Textarea
-          ref={contentRef}
           value={content}
           onChange={(event) => onContentChange(event.target.value)}
           placeholder="Start writing your case overview, applicable RTRW/RDTR regulations, and compliance findings…"
