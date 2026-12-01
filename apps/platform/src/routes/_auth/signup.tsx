@@ -22,19 +22,25 @@ function SignUp() {
     const form = new FormData(event.currentTarget)
     setError(undefined)
     setPending(true)
-    const { error: authError } = await auth.signUp({
-      name: String(form.get('name') ?? ''),
-      email: String(form.get('email') ?? ''),
-      password: String(form.get('password') ?? ''),
-    })
-    setPending(false)
 
-    if (authError) {
-      setError(authError)
-      return
+    try {
+      const { error: authError } = await auth.signUp({
+        name: String(form.get('name') ?? ''),
+        email: String(form.get('email') ?? ''),
+        password: String(form.get('password') ?? ''),
+      })
+
+      if (authError) {
+        setError(authError)
+        return
+      }
+
+      await router.invalidate()
+    } catch {
+      setError('Couldn’t reach Plano. Check your connection and try again.')
+    } finally {
+      setPending(false)
     }
-
-    await router.invalidate()
   }
 
   return (

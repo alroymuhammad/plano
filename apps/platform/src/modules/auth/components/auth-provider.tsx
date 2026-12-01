@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { clearUserStorage } from '../../../lib/user-storage'
 import { authClient } from '../client'
 import { AuthContext } from '../hooks/use-auth'
 import type { AuthContextValue } from '../hooks/use-auth'
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const currentSessionId = data?.session.id ?? null
 
   const clearSession = useCallback(async () => {
+    clearUserStorage()
     setClearedSessionId(currentSessionId)
     await flushCommit()
   }, [currentSessionId, flushCommit])
@@ -87,6 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       serverError = SIGN_OUT_UNREACHABLE
     }
 
+    clearUserStorage()
     setClearedSessionId(currentSessionId)
 
     try {

@@ -99,7 +99,7 @@ function AuthenticatedLayout() {
     'menu' | 'documents' | 'library' | 'find-documents'
   >('menu')
   const documentsList = useDocumentsList()
-  const findDocuments = useFindDocuments()
+  const findDocuments = useFindDocuments(auth.user?.id ?? null)
   const library = useLibrary()
   const chatThreads = useChatThreads()
   const chatSession = useChatSession({

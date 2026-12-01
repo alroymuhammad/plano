@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiRequestError } from '../../../lib/api'
+import { userStorageKey } from '../../../lib/user-storage'
 import { findDocuments } from '../client'
 import type { FindDocumentsState, LevelFilter } from '../types'
 
-const RECENT_SEARCHES_KEY = 'plano.findDocuments.recentSearches'
+const RECENT_SEARCHES_NAME = 'findDocuments.recentSearches'
 const MAX_RECENT_SEARCHES = 10
 const OUT_OF_SCOPE_MESSAGE =
   'Plano covers planning and building regulations for Kota Surabaya only.'
@@ -12,9 +13,13 @@ function addRecentSearch(searches: string[], prompt: string) {
   return [prompt, ...searches.filter((item) => item.toLowerCase() !== prompt.toLowerCase())]
 }
 
-function loadRecentSearches(): string[] {
+function loadRecentSearches(storageKey: string | null): string[] {
+  if (!storageKey) {
+    return []
+  }
+
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) ?? '[]')
+    const parsed: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
 
     if (!Array.isArray(parsed)) {
       return []
@@ -31,30 +36,39 @@ function loadRecentSearches(): string[] {
   }
 }
 
-function saveRecentSearches(searches: string[]) {
+function saveRecentSearches(storageKey: string | null, searches: string[]) {
+  if (!storageKey) {
+    return
+  }
+
   try {
-    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(searches))
+    localStorage.setItem(storageKey, JSON.stringify(searches))
   } catch {
     return
   }
 }
 
-export function useFindDocuments() {
+export function useFindDocuments(userId: string | null) {
+  const storageKey = userId ? userStorageKey(userId, RECENT_SEARCHES_NAME) : null
   const [state, setState] = useState<FindDocumentsState>({ kind: 'empty' })
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<LevelFilter>('all')
-  const [recentSearches, setRecentSearches] = useState(loadRecentSearches)
+  const [recentSearches, setRecentSearches] = useState(() => loadRecentSearches(storageKey))
+  const latestRecentSearches = useRef(recentSearches)
   const running = useRef<AbortController | null>(null)
 
   useEffect(() => () => running.current?.abort(), [])
 
-  const updateRecentSearches = useCallback((update: (searches: string[]) => string[]) => {
-    setRecentSearches((searches) => {
-      const next = update(searches)
-      saveRecentSearches(next)
-      return next
-    })
-  }, [])
+  const updateRecentSearches = useCallback(
+    (update: (searches: string[]) => string[]) => {
+      const next = update(latestRecentSearches.current)
+
+      latestRecentSearches.current = next
+      setRecentSearches(next)
+      saveRecentSearches(storageKey, next)
+    },
+    [storageKey],
+  )
 
   const search = useCallback(
     async (input: string) => {

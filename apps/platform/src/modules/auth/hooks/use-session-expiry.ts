@@ -31,6 +31,11 @@ export function useSessionExpiry(auth: AuthContextValue, router: AnyRouter) {
           })
           await router.invalidate()
         })
+        .catch(() => {
+          window.location.assign(
+            `/signin?redirect=${encodeURIComponent(currentTarget)}&notice=expired`,
+          )
+        })
         .finally(() => {
           expiring.current = false
         })
