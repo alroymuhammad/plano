@@ -16,8 +16,8 @@ import { ArrowUp, FileText, Globe, Library, Plus, Square, X } from 'lucide-react
 import { useRef } from 'react'
 import { MAX_MESSAGE_LENGTH } from '../client'
 import type { ChatSession } from '../hooks/use-chat-session'
-import { useLibraryMentions } from '../hooks/use-library-mentions'
-import { LibraryMentionMenu, optionId } from './library-mention-menu'
+import { optionId, useLibraryMentions } from '../hooks/use-library-mentions'
+import { LibraryMentionMenu } from './library-mention-menu'
 
 export function ChatComposer({ session, busy }: { session: ChatSession; busy: boolean }) {
   const { chat, draft, setDraft, stop, thread, mentions, tools, document: documentSlice } = session
