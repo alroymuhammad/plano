@@ -24,6 +24,7 @@ export type CompactionOptions = {
   recentToolTurns?: number
   conflictRetries?: number
   modelId?: string
+  maxTokens?: number
   compactor?: MemoryCompactor
 }
 

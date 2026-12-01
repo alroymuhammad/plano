@@ -4,10 +4,14 @@ import { after, before, describe, it, type TestContext } from 'node:test'
 import { createTool, type MemoryCompactorInput } from '@anvia/core'
 import { createDb, createMemoryStore } from '@plano/db'
 import { z } from 'zod'
-import { runAgent } from './core'
+import { DEFAULT_COMPACTION, runAgent } from './core'
 
 type Reply = { text: string } | { tool: string; input: object }
-type Request = { messages: { role: string; content: unknown }[] }
+type Request = {
+  messages: { role: string; content: unknown }[]
+  max_tokens?: number
+  stream?: boolean
+}
 
 function chunk(delta: object, finishReason: string | null = null) {
   return `data: ${JSON.stringify({
@@ -19,11 +23,30 @@ function chunk(delta: object, finishReason: string | null = null) {
   })}\n\n`
 }
 
-function mockGateway(t: TestContext, replies: Reply[]) {
+function mockGateway(t: TestContext, replies: Reply[], summaryText = 'SUMMARY') {
   const requests: Request[] = []
 
   t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
-    requests.push(JSON.parse(String(init?.body)))
+    const parsed: Request = JSON.parse(String(init?.body))
+    requests.push(parsed)
+
+    if (!parsed.stream) {
+      return Response.json({
+        id: 'chatcmpl-compaction',
+        object: 'chat.completion',
+        created: 0,
+        model: 'test',
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content: summaryText },
+            finish_reason: 'stop',
+          },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      })
+    }
+
     const reply = replies.shift()
 
     if (!reply) throw new Error('Unexpected model request')
@@ -182,5 +205,48 @@ describe('runAgent compaction', () => {
     assert.doesNotMatch(lastRequest, /Hasil 1:|Hasil 2:/)
     assert.match(lastRequest, /Hasil 3:.*Hasil 4:/)
     assert.match(lastRequest, /Cari ketentuan KDB/)
+  })
+
+  it('passes default and overridden maxTokens to the summary compactor', async (t) => {
+    const turns = [1, 2, 3, 4].map((n) => ({
+      prompt: `Fakta ${n}: ${'k'.repeat(400)}`,
+      reply: `Dicatat ${n}: ${'d'.repeat(400)}`,
+    }))
+    const requests = mockGateway(
+      t,
+      [...turns, ...turns].map((turn) => ({ text: turn.reply })),
+    )
+
+    async function runWith(maxTokens?: number) {
+      const session = newSession()
+
+      for (const turn of turns) {
+        await drain(
+          runAgent({
+            prompt: turn.prompt,
+            tools: [],
+            memory,
+            session,
+            compaction: { afterTokens: 500, recentTurns: 2, maxTokens },
+          }),
+        )
+      }
+    }
+
+    await runWith()
+
+    const defaultCompactionRequests = requests.filter((req) => !req.stream)
+
+    assert.ok(defaultCompactionRequests.length > 0, 'never compacted with default maxTokens')
+    assert.equal(defaultCompactionRequests[0].max_tokens, DEFAULT_COMPACTION.maxTokens)
+
+    const seenBefore = defaultCompactionRequests.length
+
+    await runWith(2_048)
+
+    const overrideCompactionRequests = requests.filter((req) => !req.stream).slice(seenBefore)
+
+    assert.ok(overrideCompactionRequests.length > 0, 'never compacted with overridden maxTokens')
+    assert.equal(overrideCompactionRequests[0].max_tokens, 2_048)
   })
 })
