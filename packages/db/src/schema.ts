@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -80,6 +82,7 @@ export const documentIngestStatus = pgEnum('document_ingest_status', [
   'ingesting',
   'ready',
   'failed',
+  'delete_failed',
 ])
 
 export const document = pgTable(
@@ -102,7 +105,15 @@ export const document = pgTable(
     indexedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique('document_analystId_fileHash_unique').on(t.analystId, t.fileHash)],
+  (t) => [
+    unique('document_analystId_fileHash_unique').on(t.analystId, t.fileHash),
+    check(
+      'document_ingest_state_check',
+      sql`(${t.ingestStatus} = 'ingesting' and ${t.ingestError} is null and ${t.indexedAt} is null)
+        or (${t.ingestStatus} = 'ready' and ${t.ingestError} is null and ${t.indexedAt} is not null)
+        or (${t.ingestStatus}::text in ('failed', 'delete_failed') and ${t.ingestError} is not null and ${t.indexedAt} is null)`,
+    ),
+  ],
 )
 
 export const documentPage = pgTable(

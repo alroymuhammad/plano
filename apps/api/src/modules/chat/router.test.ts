@@ -925,6 +925,8 @@ describe('chat router', () => {
       storageUri: 'file:///nonexistent.pdf',
       pageCount: 1,
       ingestStatus,
+      ingestError: ingestStatus === 'failed' ? 'Couldn’t process this PDF — retry' : null,
+      indexedAt: ingestStatus === 'ready' ? new Date() : null,
     })
     const ready = libraryRow(owner, 'ready')
     const alsoReady = libraryRow(owner, 'ready')

@@ -226,6 +226,7 @@ describe('documents router', () => {
       fileHash: libraryDocumentId,
       storageUri: 'file:///tmp/perda.pdf',
       pageCount: 1,
+      indexedAt: new Date(),
     })
 
     const libraryDelete = await request(analystA, 'DELETE', `/documents/${libraryDocumentId}`)
