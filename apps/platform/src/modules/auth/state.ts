@@ -1,5 +1,6 @@
 import type { AuthSession } from './client'
 
+/** Delay before each check. Check 0 is the boot check started by client.ts, so it waits for nothing. */
 export const AUTH_CHECK_DELAYS_MS = [0, 500, 1000, 1500, 2000]
 
 export type AuthState =
@@ -21,6 +22,36 @@ export type AuthEvent =
   | { type: 'unauthorized' }
 
 export const initialAuthState: AuthState = { status: 'unknown', attempt: 0 }
+
+/** The fields of better-auth's useSession result that decide an event. */
+export type SessionQuery = {
+  data: AuthSession | null
+  error: { status?: number } | null
+  isPending: boolean
+  isRefetching: boolean
+}
+
+/**
+ * better-auth clears `error` and keeps the old `data` when a refetch starts, so a result
+ * is final only once the fetch completes. Anything earlier yields no event.
+ */
+export function sessionEventOf(query: SessionQuery): AuthEvent | null {
+  if (query.isPending || query.isRefetching) {
+    return null
+  }
+
+  if (query.error?.status === 401) {
+    return { type: 'unauthorized' }
+  }
+
+  if (query.error) {
+    return { type: 'sessionFailed' }
+  }
+
+  return query.data
+    ? { type: 'sessionFound', user: query.data.user, session: query.data.session }
+    : { type: 'sessionMissing' }
+}
 
 export function authReducer(state: AuthState, event: AuthEvent): AuthState {
   switch (state.status) {
@@ -49,6 +80,7 @@ function reduceUnknown(
     case 'sessionMissing':
       return { status: 'anonymous' }
     case 'sessionFailed':
+    case 'unauthorized':
       return nextCheckState(state.attempt + 1)
     default:
       return state
