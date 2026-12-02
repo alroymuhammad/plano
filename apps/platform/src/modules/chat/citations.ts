@@ -4,6 +4,7 @@ import {
   webCitationRefs,
   type ChatSource,
   type LibraryChatSource,
+  type WebChatSource,
 } from '@plano/shared'
 
 export type CitationSegment =
@@ -181,4 +182,57 @@ export function citationLabel(source: LibraryChatSource) {
   const parts = [type, pasalAyatOf(source), formatPageSpan(source.pageStart, source.pageEnd)]
 
   return parts.filter((part): part is string => part !== null).join(' · ')
+}
+
+const AYAT_SUFFIX = /\((\d+)\)$/
+const ATX_HEADING_LINE = /^( {0,3})#{1,6}(?=\s)/gm
+const MARKER_RUN = new RegExp(`([ \\t]*)((?:${CITATION_MARKER_PATTERN.source})+)`, 'g')
+
+function readableLibraryCitation(source: LibraryChatSource) {
+  const pasal = pasalAyatOf(source)
+  const readablePasal = pasal ? pasal.replace(AYAT_SUFFIX, ' ayat ($1)') : null
+  const type = documentTypeOf(source.documentTitle) ?? shortenTitle(source.documentTitle)
+
+  return [type, readablePasal, formatPageSpan(source.pageStart, source.pageEnd)]
+    .filter((part): part is string => part !== null)
+    .join(', ')
+}
+
+function readableRun(
+  run: string,
+  librarySources: LibraryChatSource[],
+  webSources: WebChatSource[],
+): string[] {
+  const library = citationMarkers(run).flatMap((marker) => {
+    const source = librarySources.find(
+      (candidate) => candidate.ref === marker.ref && candidate.sentence === marker.sentence,
+    )
+
+    return source ? [source] : []
+  })
+  const web = webCitationRefs(run).flatMap((ref) => {
+    const source = webSources.find((candidate) => candidate.ref === ref)
+
+    return source ? [source] : []
+  })
+
+  return [
+    ...new Set(library.map(readableLibraryCitation)),
+    ...new Set(web.map((source) => new URL(source.url).hostname)),
+  ]
+}
+
+/** Message text for Copy and "Add to document": chips become parenthetical citations, web markers become hostnames, and every heading becomes a level-2 heading. */
+export function readableText(
+  text: string,
+  librarySources: LibraryChatSource[],
+  webSources: WebChatSource[],
+): string {
+  const cited = text.replace(MARKER_RUN, (_match, space: string, run: string) => {
+    const parts = readableRun(run, librarySources, webSources)
+
+    return parts.length > 0 ? `${space}(${parts.join('; ')})` : ''
+  })
+
+  return cited.replace(ATX_HEADING_LINE, '$1##')
 }

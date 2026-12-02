@@ -1,3 +1,4 @@
+import type { LibraryChatSource, WebChatSource } from '@plano/shared'
 import { Bubble, BubbleContent } from '@plano/ui/components/bubble'
 import { Button } from '@plano/ui/components/button'
 import { Skeleton } from '@plano/ui/components/skeleton'
@@ -16,6 +17,7 @@ import {
   citationMarkdown,
   citationSegments,
   needsSourcesCard,
+  readableText,
 } from '../citations'
 import type { ChatSession } from '../hooks/use-chat-session'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
@@ -218,6 +220,11 @@ function ChatMessage({
   }
 
   const segments = citationSegments(text, sources, { streaming })
+  const readable = readableText(
+    text,
+    sources.filter((source): source is LibraryChatSource => source.kind === 'library'),
+    sources.filter((source): source is WebChatSource => source.kind === 'web'),
+  )
   const chipSources = segments.flatMap((segment) =>
     segment.kind === 'chip' ? [segment.sources] : [],
   )
@@ -248,7 +255,7 @@ function ChatMessage({
         </CitationPopoverGroup>
         {needsSourcesCard(sources) && <ChatSourcesCard sources={sources} />}
         {!streaming && text.trim().length > 0 && (
-          <AssistantMessageActions content={text} onAddToDocument={onAddToDocument} />
+          <AssistantMessageActions content={readable} onAddToDocument={onAddToDocument} />
         )}
       </div>
     </MessagePrimitive.Root>
