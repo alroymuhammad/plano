@@ -201,7 +201,7 @@ describe('DocumentEditor external append', () => {
 describe('DocumentEditor export', () => {
   afterEach(cleanup)
 
-  it('offers Word and Markdown export from the document header', () => {
+  it('offers Word, Markdown, and PDF export from the document header', () => {
     renderEditor({ content: 'Body text.' })
 
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Export' }), {
@@ -211,7 +211,7 @@ describe('DocumentEditor export', () => {
 
     assert.deepEqual(
       screen.getAllByRole('menuitem').map((item) => item.textContent),
-      ['Word (.docx)', 'Markdown (.md)'],
+      ['Word (.docx)', 'Markdown (.md)', 'PDF (.pdf)'],
     )
   })
 })

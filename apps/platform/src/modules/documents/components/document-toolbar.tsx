@@ -29,7 +29,11 @@ export function DocumentToolbar({ editor }: { editor: Editor }) {
   })
 
   return (
-    <div role="toolbar" aria-label="Document formatting" className="flex items-center gap-1 pb-3">
+    <div
+      role="toolbar"
+      aria-label="Document formatting"
+      className="flex items-center gap-1 pb-3 print:hidden"
+    >
       <Toggle
         aria-label="Subheading"
         pressed={state.subheading}

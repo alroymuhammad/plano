@@ -138,10 +138,10 @@ function AuthenticatedLayout() {
   const emailInitial = getEmailInitial(email)
 
   return (
-    <div className="flex h-dvh w-screen flex-row overflow-hidden bg-[#EFF4F8] text-[#0F1E2E]">
+    <div className="flex h-dvh w-screen flex-row overflow-hidden bg-[#EFF4F8] text-[#0F1E2E] print:h-auto print:overflow-visible print:bg-white">
       <aside
         aria-label="Workspace navigation"
-        className={`flex h-full shrink-0 flex-col overflow-hidden bg-[#EFF4F8] transition-[width] duration-200 ease-out ${
+        className={`flex h-full shrink-0 flex-col overflow-hidden bg-[#EFF4F8] transition-[width] duration-200 ease-out print:hidden ${
           leftOpen ? 'w-64 border-r border-[#D6E0EA]' : 'w-0 border-r-0'
         }`}
       >
@@ -312,7 +312,7 @@ function AuthenticatedLayout() {
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col bg-white">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E6EDF4] px-4">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E6EDF4] px-4 print:hidden">
           <div className="flex min-w-0 items-center gap-2">
             {!leftOpen && (
               <Button
@@ -408,7 +408,7 @@ function AuthenticatedLayout() {
 
       <aside
         aria-label="AI Chat assistant"
-        className={`flex h-full shrink-0 flex-col overflow-hidden bg-white transition-[width] duration-200 ease-out ${
+        className={`flex h-full shrink-0 flex-col overflow-hidden bg-white transition-[width] duration-200 ease-out print:hidden ${
           rightOpen ? 'w-80 border-l border-[#D6E0EA]' : 'w-0 border-l-0'
         }`}
       >
