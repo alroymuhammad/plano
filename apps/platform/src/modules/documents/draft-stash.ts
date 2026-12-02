@@ -1,4 +1,9 @@
-import { userStorageKey } from '../../lib/user-storage'
+import {
+  readStoredItem,
+  removeStoredItem,
+  userStorageKey,
+  writeStoredItem,
+} from '../../lib/user-storage'
 import {
   documentIdOf,
   initialDraftState,
@@ -15,19 +20,15 @@ function stashKey(userId: string, documentId: string | null) {
 }
 
 function writeStash(userId: string, documentId: string | null, draft: Draft) {
-  try {
-    localStorage.setItem(
-      stashKey(userId, documentId),
-      JSON.stringify({ title: draft.title, content: draft.content }),
-    )
-  } catch {
-    return
-  }
+  writeStoredItem(
+    stashKey(userId, documentId),
+    JSON.stringify({ title: draft.title, content: draft.content }),
+  )
 }
 
 function readStash(userId: string, documentId: string | null): Draft | null {
   try {
-    const parsed = JSON.parse(localStorage.getItem(stashKey(userId, documentId)) ?? 'null')
+    const parsed = JSON.parse(readStoredItem(stashKey(userId, documentId)) ?? 'null')
 
     if (typeof parsed?.title === 'string' && typeof parsed?.content === 'string') {
       return { title: parsed.title, content: parsed.content }
@@ -40,11 +41,7 @@ function readStash(userId: string, documentId: string | null): Draft | null {
 }
 
 function removeStash(userId: string, documentId: string | null) {
-  try {
-    localStorage.removeItem(stashKey(userId, documentId))
-  } catch {
-    return
-  }
+  removeStoredItem(stashKey(userId, documentId))
 }
 
 function holdsUnsavedDraft(phase: DraftPhase) {

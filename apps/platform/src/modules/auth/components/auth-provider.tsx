@@ -4,7 +4,13 @@ import { clearUserStorage } from '../../../lib/user-storage'
 import { authClient } from '../client'
 import { AuthContext } from '../hooks/use-auth'
 import type { AuthContextValue, AuthResult } from '../hooks/use-auth'
-import { AUTH_CHECK_DELAYS_MS, authReducer, initialAuthState, type AuthEvent } from '../state'
+import {
+  AUTH_CHECK_DELAYS_MS,
+  authReducer,
+  initialAuthState,
+  sessionEventOf,
+  type AuthEvent,
+} from '../state'
 
 const SIGN_OUT_UNREACHABLE = 'Unable to reach the server to sign out'
 const SIGN_IN_UNREACHABLE = 'Couldn’t reach Plano. Check your connection and try again.'
@@ -30,48 +36,27 @@ async function checkSession(): Promise<AuthEvent> {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialAuthState)
-  const checkAttempt = state.status === 'unknown' ? state.attempt : null
-  const settled = state.status !== 'unknown' && state.status !== 'unreachable'
-  const { data, error, isPending } = authClient.useSession()
+  const { data, error, isPending, isRefetching, refetch } = authClient.useSession()
+  const retryAttempt = state.status === 'unknown' && state.attempt > 0 ? state.attempt : null
   const signedInChannel = useRef<BroadcastChannel | null>(null)
 
   useEffect(() => {
-    if (checkAttempt === null) {
-      return
-    }
+    const event = sessionEventOf({ data, error, isPending, isRefetching })
 
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      void checkSession().then((event) => {
-        if (!cancelled) {
-          dispatch(event)
-        }
-      })
-    }, AUTH_CHECK_DELAYS_MS[checkAttempt])
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
+    if (event) {
+      dispatch(event)
     }
-  }, [checkAttempt])
+  }, [data, error, isPending, isRefetching])
 
   useEffect(() => {
-    if (!settled || isPending) {
+    if (retryAttempt === null) {
       return
     }
 
-    if (error?.status === 401) {
-      dispatch({ type: 'unauthorized' })
-    }
+    const timer = window.setTimeout(() => void refetch(), AUTH_CHECK_DELAYS_MS[retryAttempt])
 
-    if (!error) {
-      dispatch(
-        data
-          ? { type: 'sessionFound', user: data.user, session: data.session }
-          : { type: 'sessionMissing' },
-      )
-    }
-  }, [settled, isPending, error, data])
+    return () => window.clearTimeout(timer)
+  }, [retryAttempt, refetch])
 
   useEffect(() => {
     const channel = new BroadcastChannel(SIGNED_IN_CHANNEL)
@@ -151,13 +136,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [commit])
 
   const expire = useCallback(() => commit({ type: 'unauthorized' }), [commit])
-  const retry = useCallback(() => dispatch({ type: 'retryRequested' }), [])
+  const retry = useCallback(() => {
+    dispatch({ type: 'retryRequested' })
+    void refetch()
+  }, [refetch])
 
   const value = useMemo<AuthContextValue>(
     () => ({
       status: state.status,
       isAuthenticated: state.status === 'authenticated',
       user: state.status === 'authenticated' ? state.user : null,
+      userId: state.status === 'authenticated' ? state.user.id : null,
       session: state.status === 'authenticated' ? state.session : null,
       signIn,
       signUp,

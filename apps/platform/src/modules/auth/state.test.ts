@@ -5,8 +5,10 @@ import {
   AUTH_CHECK_DELAYS_MS,
   authReducer,
   initialAuthState,
+  sessionEventOf,
   type AuthEvent,
   type AuthState,
+  type SessionQuery,
 } from './state'
 
 const user = { id: 'user-1', email: 'analyst@example.com' } as AuthSession['user']
@@ -35,6 +37,13 @@ describe('authReducer: boot check', () => {
 
     assert.equal(state.status, 'unknown')
     assert.notEqual(state.status, 'anonymous')
+  })
+
+  it('a 401 while checking is a failed check, so the boot retries instead of stalling', () => {
+    assert.deepEqual(run(initialAuthState, [{ type: 'unauthorized' }]), {
+      status: 'unknown',
+      attempt: 1,
+    })
   })
 
   it('stays unknown through failures until the retry budget is spent, then is unreachable', () => {
@@ -141,7 +150,6 @@ describe('authReducer: illegal events', () => {
   it('leave the state unchanged', () => {
     const cases: Array<[AuthState, AuthEvent]> = [
       [{ status: 'unknown', attempt: 2 }, { type: 'signedOut' }],
-      [{ status: 'unknown', attempt: 2 }, { type: 'unauthorized' }],
       [{ status: 'unknown', attempt: 2 }, { type: 'retryRequested' }],
       [{ status: 'unreachable' }, { type: 'sessionFound', user, session }],
       [{ status: 'unreachable' }, { type: 'signedOut' }],
@@ -157,5 +165,54 @@ describe('authReducer: illegal events', () => {
     for (const [state, event] of cases) {
       assert.equal(authReducer(state, event), state, `${state.status} + ${event.type}`)
     }
+  })
+})
+
+const completed: SessionQuery = { data: null, error: null, isPending: false, isRefetching: false }
+
+describe('sessionEventOf', () => {
+  it('reports nothing while the first check or a refetch is in progress', () => {
+    assert.equal(sessionEventOf({ ...completed, isPending: true }), null)
+    assert.equal(
+      sessionEventOf({ ...completed, data: { user, session }, isRefetching: true }),
+      null,
+    )
+  })
+
+  it('reports a completed result with a session as found, and without one as missing', () => {
+    assert.deepEqual(sessionEventOf({ ...completed, data: { user, session } }), found)
+    assert.deepEqual(sessionEventOf(completed), { type: 'sessionMissing' })
+  })
+
+  it('reports a failed result as a failed check, even when the old session is still held', () => {
+    const failed = { ...completed, data: { user, session }, error: { status: 502 } }
+
+    assert.deepEqual(sessionEventOf(failed), { type: 'sessionFailed' })
+  })
+
+  it('reports a 401 as unauthorized', () => {
+    assert.deepEqual(sessionEventOf({ ...completed, error: { status: 401 } }), {
+      type: 'unauthorized',
+    })
+  })
+
+  it('a refetch that starts after a failed one cannot bring an expired Analyst back', () => {
+    const failedRefetch: SessionQuery = {
+      data: { user, session },
+      error: { status: 502 },
+      isPending: false,
+      isRefetching: false,
+    }
+    const refetchStarted: SessionQuery = { ...failedRefetch, error: null, isRefetching: true }
+    const state = [failedRefetch, refetchStarted].reduce<AuthState>(
+      (current, query) => {
+        const event = sessionEventOf(query)
+
+        return event ? authReducer(current, event) : current
+      },
+      { status: 'expired' },
+    )
+
+    assert.deepEqual(state, { status: 'expired' })
   })
 })

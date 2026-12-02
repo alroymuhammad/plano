@@ -55,7 +55,7 @@ function DocumentSession({
   const auth = useAuth()
   const editor = useDocumentDraft({
     document,
-    userId: auth.user?.id ?? null,
+    userId: auth.userId,
     sessionExpired: auth.status === 'expired',
     onCreated: (createdDocument) => {
       onCreated(createdDocument)

@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { useChatSession } from '../hooks/use-chat-session'
-import { useChatThreads } from '../hooks/use-chat-threads'
-import type { ActiveDocumentBridge, MentionableDocument } from '../types'
-import { ChatPanel } from './chat-panel'
+import { useChatSession } from '../../modules/chat/hooks/use-chat-session'
+import { useChatThreads } from '../../modules/chat/hooks/use-chat-threads'
+import type { ActiveDocumentBridge, MentionableDocument } from '../../modules/chat/types'
+import { ChatPanel } from '../../modules/chat/components/chat-panel'
 
 /**
  * Loaded lazily by the workspace layout so the anvia client and chat UI stay out of

@@ -1,6 +1,6 @@
 # 0043 — Document draft state model and shared document layout route
 
-Status: accepted
+Status: accepted (amended by 0050, 0051)
 Date: 2026-12-01
 
 ## Context

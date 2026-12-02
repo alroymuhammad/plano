@@ -1,6 +1,6 @@
 # 0032 — Reactive auth context with TanStack Router guards
 
-Status: accepted
+Status: accepted (amended by 0048)
 Date: 2026-11-29
 
 ## Context

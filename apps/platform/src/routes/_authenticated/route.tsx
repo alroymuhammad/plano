@@ -67,7 +67,7 @@ import {
 } from '../../modules/documents/landing'
 
 const AiChatPanel = lazy(() =>
-  import('../../modules/chat/components/ai-chat-panel').then((module) => ({
+  import('./-ai-chat-panel').then((module) => ({
     default: module.AiChatPanel,
   })),
 )
@@ -120,11 +120,10 @@ function AuthenticatedLayout() {
     'menu' | 'documents' | 'library' | 'find-documents'
   >('menu')
   const documentsList = useDocumentsList()
-  const findDocuments = useFindDocuments(auth.user?.id ?? null)
+  const findDocuments = useFindDocuments(auth.userId)
   const library = useLibrary()
   const { documentId } = useParams({ strict: false })
   const landing = useRouterState({ select: (state) => isLandingVisit(state.location.state) })
-  const userId = auth.user?.id ?? null
   const listedDocuments = documentsList.documents
 
   useEffect(() => {
@@ -132,7 +131,7 @@ function AuthenticatedLayout() {
       return
     }
 
-    const landingId = resolveLanding(readLastOpenedDocumentId(userId), listedDocuments)
+    const landingId = resolveLanding(readLastOpenedDocumentId(auth.userId), listedDocuments)
 
     if (landingId) {
       void navigate({
@@ -141,7 +140,7 @@ function AuthenticatedLayout() {
         replace: true,
       })
     }
-  }, [landing, documentId, listedDocuments, userId, navigate])
+  }, [landing, documentId, listedDocuments, auth.userId, navigate])
 
   async function handleDelete(id: string) {
     await documentsList.remove(id)

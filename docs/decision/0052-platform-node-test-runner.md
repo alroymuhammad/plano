@@ -17,4 +17,4 @@ Date: 2026-12-02
 
 ## Consequences
 
-Pure platform logic gets fast tests with no browser. The browser checks for auth recovery and startup stay manual and local (decision 0052 does not add Playwright to CI). Platform tests run through `tsx`, so they cannot exercise Vite-only features such as `import.meta.env` without extra setup.
+Pure platform logic gets fast tests with no browser. The browser checks for auth recovery and startup stay manual and local (this decision does not add Playwright to CI). Platform tests run through `tsx`, so they cannot exercise Vite-only features such as `import.meta.env` without extra setup.

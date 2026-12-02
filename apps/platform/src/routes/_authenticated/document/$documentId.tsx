@@ -35,7 +35,7 @@ export const Route = createFileRoute('/_authenticated/document/$documentId')({
       throw notFound()
     }
 
-    writeLastOpenedDocumentId(context.auth.user?.id ?? null, document.id)
+    writeLastOpenedDocumentId(context.auth.userId, document.id)
 
     return document
   },
