@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import type { AuthSession } from './client'
+import {
+  AUTH_CHECK_DELAYS_MS,
+  authReducer,
+  initialAuthState,
+  type AuthEvent,
+  type AuthState,
+} from './state'
+
+const user = { id: 'user-1', email: 'analyst@example.com' } as AuthSession['user']
+const session = { id: 'session-1', userId: 'user-1' } as AuthSession['session']
+const found: AuthEvent = { type: 'sessionFound', user, session }
+const authenticated: AuthState = { status: 'authenticated', user, session }
+
+function run(state: AuthState, events: AuthEvent[]): AuthState {
+  return events.reduce(authReducer, state)
+}
+
+function failChecksFrom(state: AuthState, count: number): AuthState {
+  return run(
+    state,
+    Array.from({ length: count }, () => ({ type: 'sessionFailed' }) as const),
+  )
+}
+
+describe('authReducer: boot check', () => {
+  it('starts unknown with no retries used', () => {
+    assert.deepEqual(initialAuthState, { status: 'unknown', attempt: 0 })
+  })
+
+  it('a failed check from unknown is never anonymous', () => {
+    const state = failChecksFrom(initialAuthState, 1)
+
+    assert.equal(state.status, 'unknown')
+    assert.notEqual(state.status, 'anonymous')
+  })
+
+  it('stays unknown through failures until the retry budget is spent, then is unreachable', () => {
+    const attempts = AUTH_CHECK_DELAYS_MS.length
+
+    assert.deepEqual(failChecksFrom(initialAuthState, attempts - 1).status, 'unknown')
+    assert.deepEqual(failChecksFrom(initialAuthState, attempts), { status: 'unreachable' })
+  })
+
+  it('a successful check with no session is the only way to anonymous', () => {
+    assert.deepEqual(run(initialAuthState, [{ type: 'sessionMissing' }]), { status: 'anonymous' })
+  })
+
+  it('a successful check with a session is authenticated, even after earlier failures', () => {
+    const state = run(initialAuthState, [
+      { type: 'sessionFailed' },
+      { type: 'sessionFailed' },
+      found,
+    ])
+
+    assert.deepEqual(state, authenticated)
+  })
+
+  it('recovers within the retry budget without signing the Analyst out', () => {
+    const state = run(initialAuthState, [{ type: 'sessionFailed' }, found])
+
+    assert.equal(state.status, 'authenticated')
+  })
+})
+
+describe('authReducer: retry', () => {
+  it('retry from unreachable starts a fresh check', () => {
+    const state = run(initialAuthState, [
+      ...Array.from(
+        { length: AUTH_CHECK_DELAYS_MS.length },
+        () => ({ type: 'sessionFailed' }) as const,
+      ),
+      { type: 'retryRequested' },
+    ])
+
+    assert.deepEqual(state, { status: 'unknown', attempt: 0 })
+  })
+})
+
+describe('authReducer: authenticated', () => {
+  it('a background "no session" moves to expired, not anonymous', () => {
+    assert.deepEqual(run(authenticated, [{ type: 'sessionMissing' }]), { status: 'expired' })
+  })
+
+  it('a background failed check keeps the Analyst authenticated', () => {
+    assert.deepEqual(run(authenticated, [{ type: 'sessionFailed' }]), authenticated)
+  })
+
+  it('an unauthorized response moves to expired', () => {
+    assert.deepEqual(run(authenticated, [{ type: 'unauthorized' }]), { status: 'expired' })
+  })
+
+  it('sign-out moves to anonymous', () => {
+    assert.deepEqual(run(authenticated, [{ type: 'signedOut' }]), { status: 'anonymous' })
+  })
+})
+
+describe('authReducer: signing in and out', () => {
+  it('signed in from anonymous or expired is authenticated', () => {
+    const signedIn: AuthEvent = { type: 'signedIn', user, session }
+
+    assert.deepEqual(run({ status: 'anonymous' }, [signedIn]), authenticated)
+    assert.deepEqual(run({ status: 'expired' }, [signedIn]), authenticated)
+  })
+
+  it('signed out from expired is anonymous', () => {
+    assert.deepEqual(run({ status: 'expired' }, [{ type: 'signedOut' }]), { status: 'anonymous' })
+  })
+})
+
+describe('authReducer: illegal events', () => {
+  it('leave the state unchanged', () => {
+    const cases: Array<[AuthState, AuthEvent]> = [
+      [{ status: 'unknown', attempt: 2 }, { type: 'signedOut' }],
+      [{ status: 'unknown', attempt: 2 }, { type: 'unauthorized' }],
+      [{ status: 'unknown', attempt: 2 }, { type: 'retryRequested' }],
+      [{ status: 'unreachable' }, { type: 'sessionFound', user, session }],
+      [{ status: 'unreachable' }, { type: 'signedOut' }],
+      [{ status: 'anonymous' }, { type: 'unauthorized' }],
+      [{ status: 'anonymous' }, { type: 'retryRequested' }],
+      [{ status: 'anonymous' }, { type: 'sessionFailed' }],
+      [{ status: 'expired' }, { type: 'unauthorized' }],
+      [{ status: 'expired' }, { type: 'sessionFailed' }],
+      [authenticated, { type: 'retryRequested' }],
+      [authenticated, { type: 'signedIn', user, session }],
+    ]
+
+    for (const [state, event] of cases) {
+      assert.equal(authReducer(state, event), state, `${state.status} + ${event.type}`)
+    }
+  })
+})

@@ -1,44 +1,68 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer } from 'react'
+import { flushSync } from 'react-dom'
 import { clearUserStorage } from '../../../lib/user-storage'
 import { authClient } from '../client'
 import { AuthContext } from '../hooks/use-auth'
-import type { AuthContextValue } from '../hooks/use-auth'
+import type { AuthContextValue, AuthResult } from '../hooks/use-auth'
+import { AUTH_CHECK_DELAYS_MS, authReducer, initialAuthState, type AuthEvent } from '../state'
 
 const SIGN_OUT_UNREACHABLE = 'Unable to reach the server to sign out'
+const SIGN_IN_UNREACHABLE = 'Couldn’t reach Plano. Check your connection and try again.'
+
+async function checkSession(): Promise<AuthEvent> {
+  try {
+    const { data, error } = await authClient.getSession()
+
+    if (error) {
+      return { type: 'sessionFailed' }
+    }
+
+    if (!data?.session) {
+      return { type: 'sessionMissing' }
+    }
+
+    return { type: 'sessionFound', user: data.user, session: data.session }
+  } catch {
+    return { type: 'sessionFailed' }
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { data, isPending, refetch } = authClient.useSession()
-  const [clearedSessionId, setClearedSessionId] = useState<string | null>(null)
-  const commitWaiters = useRef<Array<() => void>>([])
-  const [commitCount, setCommitCount] = useState(0)
+  const [state, dispatch] = useReducer(authReducer, initialAuthState)
+  const checkAttempt = state.status === 'unknown' ? state.attempt : null
 
   useEffect(() => {
-    const waiters = commitWaiters.current
-    commitWaiters.current = []
-    waiters.forEach((resolve) => resolve())
-  }, [commitCount])
+    if (checkAttempt === null) {
+      return
+    }
 
-  const flushCommit = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        commitWaiters.current.push(resolve)
-        setCommitCount((count) => count + 1)
-      }),
-    [],
-  )
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void checkSession().then((event) => {
+        if (!cancelled) {
+          dispatch(event)
+        }
+      })
+    }, AUTH_CHECK_DELAYS_MS[checkAttempt])
 
-  const syncSession = useCallback(async () => {
-    await refetch()
-    await flushCommit()
-  }, [refetch, flushCommit])
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [checkAttempt])
 
-  const currentSessionId = data?.session.id ?? null
+  const commit = useCallback((event: AuthEvent) => flushSync(() => dispatch(event)), [])
 
-  const clearSession = useCallback(async () => {
-    clearUserStorage()
-    setClearedSessionId(currentSessionId)
-    await flushCommit()
-  }, [currentSessionId, flushCommit])
+  const adoptSession = useCallback(async (): Promise<AuthResult> => {
+    const event = await checkSession()
+
+    if (event.type !== 'sessionFound') {
+      return { error: SIGN_IN_UNREACHABLE }
+    }
+
+    commit({ type: 'signedIn', user: event.user, session: event.session })
+    return {}
+  }, [commit])
 
   const signIn = useCallback<AuthContextValue['signIn']>(
     async (input) => {
@@ -51,11 +75,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { error: error.message ?? 'Unable to sign in' }
       }
 
-      setClearedSessionId(null)
-      await syncSession()
-      return {}
+      return adoptSession()
     },
-    [syncSession],
+    [adoptSession],
   )
 
   const signUp = useCallback<AuthContextValue['signUp']>(
@@ -69,11 +91,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { error: error.message ?? 'Unable to create account' }
       }
 
-      setClearedSessionId(null)
-      await syncSession()
-      return {}
+      return adoptSession()
     },
-    [syncSession],
+    [adoptSession],
   )
 
   const signOut = useCallback<AuthContextValue['signOut']>(async () => {
@@ -90,37 +110,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     clearUserStorage()
-    setClearedSessionId(currentSessionId)
-
-    try {
-      await refetch()
-    } catch {
-      serverError ??= SIGN_OUT_UNREACHABLE
-    }
-
-    await flushCommit()
+    commit({ type: 'signedOut' })
 
     if (serverError) {
       return { error: serverError }
     }
 
     return {}
-  }, [currentSessionId, refetch, flushCommit])
+  }, [commit])
 
-  const activeSession = data && data.session.id !== clearedSessionId ? data : null
+  const expire = useCallback(() => commit({ type: 'unauthorized' }), [commit])
+  const retry = useCallback(() => dispatch({ type: 'retryRequested' }), [])
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      isAuthenticated: activeSession !== null,
-      isLoading: isPending,
-      user: activeSession?.user ?? null,
-      session: activeSession?.session ?? null,
+      status: state.status,
+      isAuthenticated: state.status === 'authenticated',
+      user: state.status === 'authenticated' ? state.user : null,
+      session: state.status === 'authenticated' ? state.session : null,
       signIn,
       signUp,
       signOut,
-      clearSession,
+      expire,
+      retry,
     }),
-    [activeSession, isPending, signIn, signUp, signOut, clearSession],
+    [state, signIn, signUp, signOut, expire, retry],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

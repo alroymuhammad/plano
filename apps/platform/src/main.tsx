@@ -1,6 +1,8 @@
+import { Button } from '@plano/ui/components/button'
+import { ErrorState } from '@plano/ui/components/error-state'
 import { Spinner } from '@plano/ui/components/spinner'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
-import { StrictMode, useState } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { AuthProvider } from './modules/auth/components/auth-provider'
@@ -23,19 +25,33 @@ declare module '@tanstack/react-router' {
 
 function App() {
   const auth = useAuth()
-  const [sessionResolved, setSessionResolved] = useState(false)
-
-  if (!sessionResolved && !auth.isLoading) {
-    setSessionResolved(true)
-  }
 
   useSessionExpiry(auth, router)
 
-  if (!sessionResolved) {
+  if (auth.status === 'unknown') {
     return (
       <div className="flex h-dvh w-screen items-center justify-center bg-[#EFF4F8] text-[#1B3B5C]">
         <Spinner className="size-5" />
       </div>
+    )
+  }
+
+  if (auth.status === 'unreachable') {
+    return (
+      <ErrorState
+        variant="fullscreen"
+        title="Can’t reach Plano"
+        description="We couldn’t check your session. Check your connection, then try again."
+        actions={
+          <Button
+            type="button"
+            onClick={auth.retry}
+            className="bg-[#1B3B5C] text-white hover:bg-[#142D47]"
+          >
+            Retry
+          </Button>
+        }
+      />
     )
   }
 
