@@ -1,6 +1,6 @@
 # 0015 — Inline citation markers, only cited Library Citations
 
-Status: accepted
+Status: accepted; Find Documents clause superseded by 0019; citation display amended by 0020
 Date: 2026-12-01
 
 ## Problem

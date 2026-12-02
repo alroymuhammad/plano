@@ -1,6 +1,6 @@
 # 0041 — Passage refs and cited-only Library Citations
 
-Status: accepted
+Status: accepted; quote and marker parts superseded by 0054
 Date: 2026-12-01
 
 ## Context
