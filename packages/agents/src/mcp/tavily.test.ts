@@ -2,14 +2,9 @@ import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { normalizeToolResultOutput, toolResultContentToText } from '@anvia/core/tool'
 import { isMcpTool } from '@anvia/mcp'
-import { createFakeMcpTransport, TAVILY_REMOTE_TOOLS } from '../test-helpers'
+import { createFakeMcpTransport, restoreEnv, TAVILY_REMOTE_TOOLS } from '../test-helpers'
 import { createChatTools } from '../tools/tools'
-import {
-  connectTavilyMcp,
-  createTavilyMcpTransport,
-  TAVILY_MCP_MAX_CALLS,
-  TAVILY_MCP_URL,
-} from './tavily'
+import { connectTavilyMcp, TAVILY_MCP_MAX_CALLS } from './tavily'
 
 function resultText(output: unknown): string {
   const normalized = normalizeToolResultOutput(output)
@@ -26,14 +21,10 @@ function resultText(output: unknown): string {
 }
 
 describe('connectTavilyMcp', () => {
-  const savedApiKey = process.env.TAVILY_API_KEY
+  const savedEnv = { TAVILY_API_KEY: process.env.TAVILY_API_KEY }
 
   afterEach(() => {
-    if (savedApiKey === undefined) {
-      delete process.env.TAVILY_API_KEY
-    } else {
-      process.env.TAVILY_API_KEY = savedApiKey
-    }
+    restoreEnv(savedEnv)
   })
 
   it('throws a clean error when TAVILY_API_KEY is missing', async () => {
@@ -42,21 +33,11 @@ describe('connectTavilyMcp', () => {
     await assert.rejects(() => connectTavilyMcp(), /TAVILY_API_KEY/)
   })
 
-  it('builds a streamableHttp transport for Tavily remote MCP with Bearer auth', () => {
-    const transport = createTavilyMcpTransport('tvly-secret-key')
+  it('allowlists only tavily_search and tavily_extract without TAVILY_API_KEY when transport is injected', async () => {
+    delete process.env.TAVILY_API_KEY
 
-    assert.equal(transport.type, 'streamableHttp')
-    assert.equal(transport.url, TAVILY_MCP_URL)
-    assert.equal(transport.url, 'https://mcp.tavily.com/mcp/')
-    assert.deepEqual(transport.headers, { Authorization: 'Bearer tvly-secret-key' })
-  })
-
-  it('allowlists only search and extract tools and exposes a close handle', async () => {
     const fake = createFakeMcpTransport({ tools: TAVILY_REMOTE_TOOLS })
-    const connection = await connectTavilyMcp({
-      apiKey: 'tvly-test',
-      transport: fake.transport,
-    })
+    const connection = await connectTavilyMcp({ transport: fake.transport })
 
     try {
       assert.deepEqual(
@@ -72,28 +53,18 @@ describe('connectTavilyMcp', () => {
     assert.equal(fake.isClosed(), true)
   })
 
-  it('allowlists bare search and extract names while blocking crawl and map', async () => {
+  it('closes the client and throws when no allowed Tavily MCP tools are exposed', async () => {
     const fake = createFakeMcpTransport({
       tools: [
         { name: 'search', description: 'Search', inputSchema: { type: 'object' } },
         { name: 'extract', description: 'Extract', inputSchema: { type: 'object' } },
-        { name: 'crawl', description: 'Crawl', inputSchema: { type: 'object' } },
-        { name: 'map', description: 'Map', inputSchema: { type: 'object' } },
+        { name: 'tavily_crawl', description: 'Crawl', inputSchema: { type: 'object' } },
+        { name: 'tavily_map', description: 'Map', inputSchema: { type: 'object' } },
       ],
     })
-    const connection = await connectTavilyMcp({
-      apiKey: 'tvly-test',
-      transport: fake.transport,
-    })
 
-    try {
-      assert.deepEqual(
-        connection.server.tools.map((tool) => tool.name),
-        ['search', 'extract'],
-      )
-    } finally {
-      await connection.close()
-    }
+    await assert.rejects(() => connectTavilyMcp({ transport: fake.transport }), /no allowed tools/i)
+    assert.equal(fake.isClosed(), true)
   })
 
   it('surfaces a clean error when the MCP connection fails', async () => {
@@ -102,11 +73,7 @@ describe('connectTavilyMcp', () => {
     })
 
     await assert.rejects(
-      () =>
-        connectTavilyMcp({
-          apiKey: 'tvly-test',
-          transport: fake.transport,
-        }),
+      () => connectTavilyMcp({ transport: fake.transport }),
       /Failed to connect to Tavily MCP:.*ECONNREFUSED/,
     )
   })
@@ -118,10 +85,7 @@ describe('connectTavilyMcp', () => {
       tools: TAVILY_REMOTE_TOOLS,
       onCall: (call) => `remote:${call.name}:${JSON.stringify(call.arguments)}`,
     })
-    const connection = await connectTavilyMcp({
-      apiKey: 'tvly-test',
-      transport: fake.transport,
-    })
+    const connection = await connectTavilyMcp({ transport: fake.transport })
 
     try {
       const searchTool = connection.server.tools.find((tool) => tool.name === 'tavily_search')

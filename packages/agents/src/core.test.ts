@@ -1,64 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { after, before, describe, it, type TestContext } from 'node:test'
+import { after, before, describe, it } from 'node:test'
 import { createTool, type MemoryCompactorInput } from '@anvia/core'
 import type { McpServer, McpTool } from '@anvia/core/mcp'
 import { ToolOutput } from '@anvia/core/tool'
 import { createDb, createMemoryStore } from '@plano/db'
 import { z } from 'zod'
 import { DEFAULT_COMPACTION, runAgent } from './core'
-import { type SseReply, sseReplyResponse } from './test-helpers'
-
-type Request = {
-  messages: { role: string; content: unknown }[]
-  tools?: { type: string; function: { name: string } }[]
-  max_tokens?: number
-  stream?: boolean
-}
-
-function restoreEnv(saved: Record<string, string | undefined>) {
-  for (const [key, value] of Object.entries(saved)) {
-    if (value === undefined) {
-      delete process.env[key]
-    } else {
-      process.env[key] = value
-    }
-  }
-}
-
-function mockGateway(t: TestContext, replies: SseReply[], summaryText = 'SUMMARY') {
-  const requests: Request[] = []
-
-  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
-    const parsed: Request = JSON.parse(String(init?.body))
-    requests.push(parsed)
-
-    if (!parsed.stream) {
-      return Response.json({
-        id: 'chatcmpl-compaction',
-        object: 'chat.completion',
-        created: 0,
-        model: 'test',
-        choices: [
-          {
-            index: 0,
-            message: { role: 'assistant', content: summaryText },
-            finish_reason: 'stop',
-          },
-        ],
-        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
-      })
-    }
-
-    const reply = replies.shift()
-
-    if (!reply) throw new Error('Unexpected model request')
-
-    return sseReplyResponse(reply)
-  })
-
-  return requests
-}
+import { mockGateway, restoreEnv } from './test-helpers'
 
 function stubCompactor() {
   const calls: MemoryCompactorInput[] = []
@@ -111,10 +60,9 @@ describe('runAgent compaction', () => {
       prompt: `Fakta ${n}: ${'k'.repeat(400)}`,
       reply: `Dicatat ${n}: ${'d'.repeat(400)}`,
     }))
-    const requests = mockGateway(
-      t,
-      [...turns, ...turns].map((turn) => ({ text: turn.reply })),
-    )
+    const { requests } = mockGateway(t, {
+      streamReplies: [...turns, ...turns].map((turn) => ({ text: turn.reply })),
+    })
 
     async function converse(session: { sessionId: string; userId: string }, afterTokens: number) {
       for (const turn of turns) {
@@ -164,13 +112,15 @@ describe('runAgent compaction', () => {
       inputSchema: z.object({ n: z.number() }),
       handler: ({ n }) => `Hasil ${n}: ${'h'.repeat(800)}`,
     })
-    const requests = mockGateway(t, [
-      { tool: 'lookup', input: { n: 1 } },
-      { tool: 'lookup', input: { n: 2 } },
-      { tool: 'lookup', input: { n: 3 } },
-      { tool: 'lookup', input: { n: 4 } },
-      { text: 'Selesai' },
-    ])
+    const { requests } = mockGateway(t, {
+      streamReplies: [
+        { tool: 'lookup', input: { n: 1 } },
+        { tool: 'lookup', input: { n: 2 } },
+        { tool: 'lookup', input: { n: 3 } },
+        { tool: 'lookup', input: { n: 4 } },
+        { text: 'Selesai' },
+      ],
+    })
 
     await drain(
       runAgent({
@@ -198,10 +148,9 @@ describe('runAgent compaction', () => {
       prompt: `Fakta ${n}: ${'k'.repeat(400)}`,
       reply: `Dicatat ${n}: ${'d'.repeat(400)}`,
     }))
-    const requests = mockGateway(
-      t,
-      [...turns, ...turns].map((turn) => ({ text: turn.reply })),
-    )
+    const { requests } = mockGateway(t, {
+      streamReplies: [...turns, ...turns].map((turn) => ({ text: turn.reply })),
+    })
 
     async function runWith(maxTokens?: number) {
       const session = newSession()
@@ -278,10 +227,12 @@ describe('runAgent mcpServers', () => {
       name: 'tavily',
       tools: [mcpTool],
     }
-    const requests = mockGateway(t, [
-      { tool: 'tavily_search', input: { query: 'RTRW Kota Surabaya' } },
-      { text: 'Ditemukan Perda Kota Surabaya Nomor 3 Tahun 2025.' },
-    ])
+    const { requests } = mockGateway(t, {
+      streamReplies: [
+        { tool: 'tavily_search', input: { query: 'RTRW Kota Surabaya' } },
+        { text: 'Ditemukan Perda Kota Surabaya Nomor 3 Tahun 2025.' },
+      ],
+    })
 
     const text = await runAgent({
       prompt: 'Cari RTRW Kota Surabaya',

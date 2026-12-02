@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import type { TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { EmbeddingModel } from '@anvia/core/embeddings'
 import type { McpCustomTransport, McpTransport } from '@anvia/mcp'
@@ -261,4 +262,92 @@ export function sseReplyResponse(reply: SseReply) {
   return new Response(`${body}data: [DONE]\n\n`, {
     headers: { 'content-type': 'text/event-stream' },
   })
+}
+
+export function restoreEnv(saved: Record<string, string | undefined>) {
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === undefined) {
+      delete process.env[key]
+    } else {
+      process.env[key] = value
+    }
+  }
+}
+
+export type GatewayRequest = {
+  messages: { role: string; content: unknown }[]
+  tools?: { type: string; function: { name: string } }[]
+  max_tokens?: number
+  stream?: boolean
+}
+
+export type GatewayStreamReply = SseReply | { error: Error }
+
+export function mockGateway(
+  t: TestContext,
+  options: {
+    streamReplies: GatewayStreamReply[]
+    completions?: object[]
+    summaryText?: string
+    onStreamRequest?: (req: GatewayRequest, init?: RequestInit) => void
+  },
+) {
+  const completions = options.completions ? [...options.completions] : undefined
+  const streamReplies = [...options.streamReplies]
+  const requests: GatewayRequest[] = []
+  const streamRequests: GatewayRequest[] = []
+
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
+    const parsed: GatewayRequest = JSON.parse(String(init?.body))
+    requests.push(parsed)
+
+    if (!parsed.stream) {
+      let content = options.summaryText ?? 'SUMMARY'
+
+      if (completions) {
+        const next = completions.shift()
+
+        if (!next) {
+          throw new Error('Unexpected non-streaming completion request')
+        }
+
+        content = JSON.stringify(next)
+      }
+
+      return Response.json({
+        id: 'chatcmpl-test',
+        object: 'chat.completion',
+        created: 0,
+        model: 'test',
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content },
+            finish_reason: 'stop',
+          },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      })
+    }
+
+    streamRequests.push(parsed)
+    options.onStreamRequest?.(parsed, init)
+
+    const reply = streamReplies.shift()
+
+    if (!reply) {
+      throw new Error('Unexpected model request')
+    }
+
+    if ('error' in reply) {
+      return Response.json(
+        { error: { message: reply.error.message, type: 'invalid_request_error' } },
+        { status: 400 },
+      )
+    }
+
+    return sseReplyResponse(reply)
+  })
+
+  return { requests, streamRequests }
 }

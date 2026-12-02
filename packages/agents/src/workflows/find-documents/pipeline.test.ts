@@ -1,81 +1,12 @@
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, describe, it, type TestContext } from 'node:test'
-import { connectTavilyMcp } from '../../mcp/tavily'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 import {
   createFakeMcpTransport,
-  type SseReply,
-  sseReplyResponse,
+  mockGateway,
+  restoreEnv,
   TAVILY_REMOTE_TOOLS,
 } from '../../test-helpers'
 import { findDocuments } from './index'
-
-type StreamReply = SseReply | { error: Error }
-
-type GatewayRequest = {
-  messages: { role: string; content: unknown }[]
-  tools?: { type: string; function: { name: string } }[]
-  stream?: boolean
-}
-
-function mockPipelineGateway(
-  t: TestContext,
-  options: {
-    completions: object[]
-    streamReplies: StreamReply[]
-    onStreamRequest?: (req: GatewayRequest, init?: RequestInit) => void
-  },
-) {
-  const completions = [...options.completions]
-  const streamReplies = [...options.streamReplies]
-  const streamRequests: GatewayRequest[] = []
-
-  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
-    const parsed: GatewayRequest = JSON.parse(String(init?.body))
-
-    if (!parsed.stream) {
-      const next = completions.shift()
-
-      if (!next) {
-        throw new Error('Unexpected non-streaming completion request')
-      }
-
-      return Response.json({
-        id: 'chatcmpl-structured',
-        object: 'chat.completion',
-        created: 0,
-        model: 'test',
-        choices: [
-          {
-            index: 0,
-            message: { role: 'assistant', content: JSON.stringify(next) },
-            finish_reason: 'stop',
-          },
-        ],
-        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
-      })
-    }
-
-    streamRequests.push(parsed)
-    options.onStreamRequest?.(parsed, init)
-
-    const reply = streamReplies.shift()
-
-    if (!reply) {
-      throw new Error('Unexpected streaming agent request')
-    }
-
-    if ('error' in reply) {
-      return Response.json(
-        { error: { message: reply.error.message, type: 'invalid_request_error' } },
-        { status: 400 },
-      )
-    }
-
-    return sseReplyResponse(reply)
-  })
-
-  return { streamRequests }
-}
 
 const IN_SCOPE_RESPONSE = { inScope: true, message: '' }
 
@@ -109,31 +40,17 @@ describe('findDocuments Tavily MCP clarify step', () => {
   })
 
   afterEach(() => {
-    if (savedEnv.GATEWAY_API_KEY === undefined) {
-      delete process.env.GATEWAY_API_KEY
-    } else {
-      process.env.GATEWAY_API_KEY = savedEnv.GATEWAY_API_KEY
-    }
-
-    if (savedEnv.GATEWAY_BASE_URL === undefined) {
-      delete process.env.GATEWAY_BASE_URL
-    } else {
-      process.env.GATEWAY_BASE_URL = savedEnv.GATEWAY_BASE_URL
-    }
-
-    if (savedEnv.TAVILY_API_KEY === undefined) {
-      delete process.env.TAVILY_API_KEY
-    } else {
-      process.env.TAVILY_API_KEY = savedEnv.TAVILY_API_KEY
-    }
+    restoreEnv(savedEnv)
   })
 
   it('exposes only search and extract MCP tools during clarify and closes the session on success', async (t) => {
+    delete process.env.TAVILY_API_KEY
+
     const fake = createFakeMcpTransport({
       tools: TAVILY_REMOTE_TOOLS,
       onCall: (call) => `remote:${call.name}`,
     })
-    const { streamRequests } = mockPipelineGateway(t, {
+    const { streamRequests } = mockGateway(t, {
       completions: [IN_SCOPE_RESPONSE, EMPTY_PLAN_RESPONSE, EMPTY_ANSWER_RESPONSE],
       streamReplies: [
         { tool: 'tavily_search', input: { query: 'RTRW Kota Surabaya' } },
@@ -146,12 +63,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
     })
 
     const result = await findDocuments('RTRW Kota Surabaya', {
-      connectMcp: (mcpOptions) =>
-        connectTavilyMcp({
-          ...mcpOptions,
-          apiKey: 'tvly-test',
-          transport: fake.transport,
-        }),
+      mcpTransport: fake.transport,
     })
 
     assert.equal(result.status, 'found')
@@ -176,7 +88,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
       tools: TAVILY_REMOTE_TOOLS,
       onCall: (call) => `remote:${call.name}:${JSON.stringify(call.arguments)}`,
     })
-    const { streamRequests } = mockPipelineGateway(t, {
+    const { streamRequests } = mockGateway(t, {
       completions: [IN_SCOPE_RESPONSE, EMPTY_PLAN_RESPONSE, EMPTY_ANSWER_RESPONSE],
       streamReplies: [
         { tool: 'tavily_search', input: { query: 'q1' } },
@@ -191,12 +103,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
     })
 
     const result = await findDocuments('PBG gedung kantor di Surabaya', {
-      connectMcp: (mcpOptions) =>
-        connectTavilyMcp({
-          ...mcpOptions,
-          apiKey: 'tvly-test',
-          transport: fake.transport,
-        }),
+      mcpTransport: fake.transport,
     })
 
     assert.equal(result.status, 'found')
@@ -207,7 +114,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
 
   it('closes the MCP session in finally when the clarify agent errors', async (t) => {
     const fake = createFakeMcpTransport({ tools: TAVILY_REMOTE_TOOLS })
-    mockPipelineGateway(t, {
+    mockGateway(t, {
       completions: [IN_SCOPE_RESPONSE],
       streamReplies: [{ error: new Error('gateway exploded') }],
     })
@@ -215,12 +122,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
     await assert.rejects(
       () =>
         findDocuments('RTRW Kota Surabaya', {
-          connectMcp: (mcpOptions) =>
-            connectTavilyMcp({
-              ...mcpOptions,
-              apiKey: 'tvly-test',
-              transport: fake.transport,
-            }),
+          mcpTransport: fake.transport,
         }),
       /gateway exploded/,
     )
@@ -231,7 +133,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
   it('closes the MCP session in finally when cancelled via AbortSignal', async (t) => {
     const fake = createFakeMcpTransport({ tools: TAVILY_REMOTE_TOOLS })
     const controller = new AbortController()
-    mockPipelineGateway(t, {
+    mockGateway(t, {
       completions: [IN_SCOPE_RESPONSE],
       streamReplies: [{ text: 'should not be returned' }],
       onStreamRequest: (_req, init) => {
@@ -247,12 +149,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
       () =>
         findDocuments('RTRW Kota Surabaya', {
           signal: controller.signal,
-          connectMcp: (mcpOptions) =>
-            connectTavilyMcp({
-              ...mcpOptions,
-              apiKey: 'tvly-test',
-              transport: fake.transport,
-            }),
+          mcpTransport: fake.transport,
         }),
       /user cancelled|abort/i,
     )
@@ -262,7 +159,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
 
   it('surfaces a clean error when TAVILY_API_KEY is missing', async (t) => {
     delete process.env.TAVILY_API_KEY
-    mockPipelineGateway(t, {
+    mockGateway(t, {
       completions: [IN_SCOPE_RESPONSE],
       streamReplies: [],
     })
@@ -274,7 +171,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
     const fake = createFakeMcpTransport({
       failOnStart: new Error('ECONNREFUSED'),
     })
-    mockPipelineGateway(t, {
+    mockGateway(t, {
       completions: [IN_SCOPE_RESPONSE],
       streamReplies: [],
     })
@@ -282,12 +179,7 @@ describe('findDocuments Tavily MCP clarify step', () => {
     await assert.rejects(
       () =>
         findDocuments('RTRW Kota Surabaya', {
-          connectMcp: (mcpOptions) =>
-            connectTavilyMcp({
-              ...mcpOptions,
-              apiKey: 'tvly-test',
-              transport: fake.transport,
-            }),
+          mcpTransport: fake.transport,
         }),
       /Failed to connect to Tavily MCP:.*ECONNREFUSED/,
     )
