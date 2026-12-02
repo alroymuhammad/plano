@@ -3,6 +3,7 @@ export type WebChatSource = {
   title: string
   url: string
   snippet?: string
+  ref?: number
 }
 
 export type LibraryChatSource = {

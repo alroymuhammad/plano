@@ -46,6 +46,10 @@ export function parseWebChatSource(entry: unknown): WebChatSource | null {
     source.snippet = record.snippet.trim()
   }
 
+  if (typeof record.ref === 'number' && Number.isInteger(record.ref) && record.ref >= 1) {
+    source.ref = record.ref
+  }
+
   return source
 }
 
@@ -123,13 +127,22 @@ export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | n
   })
 }
 
-const CITATION_MARKER_PATTERN = /\[(\d+(?:\s*,\s*\d+)*)\]/g
+const CITATION_MARKER_PATTERN = /\[(w?\d+(?:\s*,\s*w?\d+)*)\]/g
 
-export function citationRefs(text: string): number[] {
+function markerRefs(text: string, kind: 'library' | 'web'): number[] {
   const refs: number[] = []
 
   for (const match of text.matchAll(CITATION_MARKER_PATTERN)) {
-    for (const ref of match[1].split(',').map(Number)) {
+    for (const token of match[1].split(',')) {
+      const marker = token.trim()
+      const isWeb = marker.startsWith('w')
+
+      if (isWeb !== (kind === 'web')) {
+        continue
+      }
+
+      const ref = Number(isWeb ? marker.slice(1) : marker)
+
       if (!refs.includes(ref)) {
         refs.push(ref)
       }
@@ -139,6 +152,14 @@ export function citationRefs(text: string): number[] {
   return refs
 }
 
+export function citationRefs(text: string): number[] {
+  return markerRefs(text, 'library')
+}
+
+export function webCitationRefs(text: string): number[] {
+  return markerRefs(text, 'web')
+}
+
 export function citedLibrarySources(
   text: string,
   retrieved: LibraryChatSource[],
@@ -146,6 +167,18 @@ export function citedLibrarySources(
   const byRef = new Map(retrieved.map((source) => [source.ref, source]))
 
   return citationRefs(text).flatMap((ref) => byRef.get(ref) ?? [])
+}
+
+export function citedWebSources(text: string, retrieved: WebChatSource[]): WebChatSource[] {
+  const byRef = new Map<number, WebChatSource>()
+
+  for (const source of retrieved) {
+    if (source.ref !== undefined) {
+      byRef.set(source.ref, source)
+    }
+  }
+
+  return webCitationRefs(text).flatMap((ref) => byRef.get(ref) ?? [])
 }
 
 export function parseChatSource(entry: unknown): ChatSource | null {
