@@ -4,6 +4,7 @@ import { clearStashOnClean, openDraftState, stashUnsavedDraft } from '../draft-s
 import {
   documentIdOf,
   draftReducer,
+  flushOutcomeOf,
   patchOf,
   saveStatusOf,
   type Draft,
@@ -41,6 +42,7 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
   let attached = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let handlers: Handlers = { sync: { upsert: () => {}, isDeleted: () => false } }
+  let flushWaiters: Array<(saved: boolean) => void> = []
   const listeners = new Set<() => void>()
 
   function schedule() {
@@ -63,6 +65,27 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
     state = next
     schedule()
     listeners.forEach((listener) => listener())
+    settleFlush()
+  }
+
+  function settleFlush() {
+    if (flushWaiters.length === 0) {
+      return
+    }
+
+    const outcome = flushOutcomeOf(state)
+
+    if (outcome === 'pending') {
+      if (state.phase.kind === 'dirty') {
+        save()
+      }
+
+      return
+    }
+
+    const waiters = flushWaiters
+    flushWaiters = []
+    waiters.forEach((resolve) => resolve(outcome === 'saved'))
   }
 
   async function create(sent: Draft) {
@@ -186,6 +209,17 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
       dispatch({ type: 'titleCommitted' })
       save()
     },
+    flush() {
+      return new Promise<boolean>((resolve) => {
+        flushWaiters.push(resolve)
+
+        if (state.phase.kind === 'error') {
+          save()
+        }
+
+        settleFlush()
+      })
+    },
     getContext: () => state.draft,
   }
 }
@@ -243,6 +277,7 @@ export function useDocumentDraft({
     changeTitle: engine.changeTitle,
     changeContent: engine.changeContent,
     commitTitle: engine.commitTitle,
+    flush: engine.flush,
     getContext: engine.getContext,
     appendContent: engine.appendContent,
   }

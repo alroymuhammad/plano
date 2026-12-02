@@ -5,18 +5,25 @@ export type ActiveDocument = {
   title: string
   getContext: () => { title: string; content: string }
   appendContent: (text: string) => void
+  flush: () => Promise<boolean>
 }
 
 export const ActiveDocumentContext = createContext<Dispatch<SetStateAction<ActiveDocument | null>>>(
   () => {},
 )
 
-export function useActiveDocument({ key, title, getContext, appendContent }: ActiveDocument) {
+export function useActiveDocument({
+  key,
+  title,
+  getContext,
+  appendContent,
+  flush,
+}: ActiveDocument) {
   const setActiveDocument = useContext(ActiveDocumentContext)
 
   useEffect(() => {
-    setActiveDocument({ key, title, getContext, appendContent })
-  }, [setActiveDocument, key, title, getContext, appendContent])
+    setActiveDocument({ key, title, getContext, appendContent, flush })
+  }, [setActiveDocument, key, title, getContext, appendContent, flush])
 
   useEffect(() => {
     return () => {

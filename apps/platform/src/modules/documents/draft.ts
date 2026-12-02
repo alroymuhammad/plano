@@ -79,6 +79,29 @@ export function saveStatusOf(phase: DraftPhase): SaveStatus {
   }
 }
 
+export type FlushOutcome = 'pending' | 'saved' | 'unsaved'
+
+function holdsText(draft: Draft) {
+  return draft.title.trim() !== '' || draft.content.trim() !== ''
+}
+
+/** Whether the draft can be left without losing edits. A save still to be sent or in flight is pending. */
+export function flushOutcomeOf(state: DraftState): FlushOutcome {
+  switch (state.phase.kind) {
+    case 'dirty':
+    case 'creating':
+    case 'saving':
+      return 'pending'
+    case 'error':
+      return 'unsaved'
+    case 'new':
+      return holdsText(state.draft) ? 'unsaved' : 'saved'
+    case 'clean':
+    case 'deleted':
+      return 'saved'
+  }
+}
+
 function afterEdit(phase: DraftPhase, draft: Draft): DraftPhase {
   switch (phase.kind) {
     case 'creating':

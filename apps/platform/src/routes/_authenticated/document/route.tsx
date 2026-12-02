@@ -73,6 +73,7 @@ function DocumentSession({
     title: editor.title,
     getContext: editor.getContext,
     appendContent: editor.appendContent,
+    flush: editor.flush,
   })
 
   return (
