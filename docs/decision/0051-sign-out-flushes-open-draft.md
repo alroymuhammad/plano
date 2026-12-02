@@ -1,6 +1,6 @@
 # 0051 — Sign-out flushes the open draft first
 
-Status: accepted (extends 0037, 0043, and 0050)
+Status: accepted (extends 0037, 0043, and 0050; amended by 0053)
 Date: 2026-12-02
 
 ## Context

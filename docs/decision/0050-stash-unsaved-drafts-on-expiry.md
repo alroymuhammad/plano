@@ -1,6 +1,6 @@
 # 0050 — Stash unsaved drafts on session expiry
 
-Status: accepted (extends 0043 and 0048)
+Status: accepted (extends 0043 and 0048; amended by 0053)
 Date: 2026-12-02
 
 ## Context

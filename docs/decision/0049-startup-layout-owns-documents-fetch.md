@@ -1,6 +1,6 @@
 # 0049 — Workspace layout owns the documents fetch; AI Chat loads lazily
 
-Status: accepted (extends product 0018 and 0043)
+Status: accepted (extends product 0018 and 0043; amended by 0053)
 Date: 2026-12-02
 
 ## Context

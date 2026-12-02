@@ -1,6 +1,6 @@
 # 0048 — Auth state reducer with unknown, unreachable, and expired states
 
-Status: accepted (extends 0032 and 0037)
+Status: accepted (extends 0032 and 0037; amended by 0053)
 Date: 2026-12-02
 
 ## Context
