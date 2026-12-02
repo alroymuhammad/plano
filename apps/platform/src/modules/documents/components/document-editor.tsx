@@ -1,16 +1,19 @@
 import { Input } from '@plano/ui/components/input'
 import { Separator } from '@plano/ui/components/separator'
-import { Textarea } from '@plano/ui/components/textarea'
+import type { Editor } from '@tiptap/react'
+import { EditorContent, useEditor } from '@tiptap/react'
+import { useEffect, useRef } from 'react'
+import {
+  countWords,
+  documentFromMarkdown,
+  markdownOf,
+  replaceChangedBlocks,
+} from '../document-markdown'
+import { documentExtensions } from '../document-extensions'
+import { DocumentToolbar } from './document-toolbar'
 
-function countWords(text: string): number {
-  const trimmed = text.trim()
-
-  if (!trimmed) {
-    return 0
-  }
-
-  return trimmed.split(/\s+/).length
-}
+const PLACEHOLDER =
+  'Start writing your case overview, applicable RTRW/RDTR regulations, and compliance findings…'
 
 export function DocumentEditor({
   title,
@@ -19,6 +22,7 @@ export function DocumentEditor({
   onTitleChange,
   onContentChange,
   onTitleCommit,
+  onEditor,
 }: {
   title: string
   content: string
@@ -26,8 +30,55 @@ export function DocumentEditor({
   onTitleChange: (value: string) => void
   onContentChange: (value: string) => void
   onTitleCommit: () => void
+  onEditor?: (editor: Editor | null) => void
 }) {
   const words = countWords(content)
+  const onContentChangeRef = useRef(onContentChange)
+  const loadedRef = useRef(false)
+  const editor = useEditor({
+    extensions: documentExtensions,
+    immediatelyRender: false,
+    editorProps: {
+      attributes: {
+        'aria-label': 'Document content',
+        class:
+          'min-h-[360px] flex-1 text-sm leading-relaxed text-[#0F1E2E] outline-none [&_h2]:mb-2 [&_h2]:mt-6 [&_h2]:text-base [&_h2]:font-semibold [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-6',
+      },
+    },
+    onUpdate: ({ editor }) => {
+      onContentChangeRef.current(markdownOf(editor))
+    },
+  })
+
+  useEffect(() => {
+    onContentChangeRef.current = onContentChange
+  }, [onContentChange])
+
+  useEffect(() => {
+    onEditor?.(editor)
+  }, [editor, onEditor])
+
+  useEffect(() => {
+    if (!editor) {
+      return
+    }
+
+    const firstLoad = !loadedRef.current
+
+    loadedRef.current = true
+
+    if (content === markdownOf(editor)) {
+      return
+    }
+
+    if (!replaceChangedBlocks(editor, documentFromMarkdown(editor, content))) {
+      return
+    }
+
+    if (!firstLoad && markdownOf(editor) !== content) {
+      onContentChangeRef.current(markdownOf(editor))
+    }
+  }, [editor, content])
 
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
@@ -52,13 +103,16 @@ export function DocumentEditor({
 
         <Separator className="my-5 bg-[#E6EDF4]" />
 
-        <Textarea
-          value={content}
-          onChange={(event) => onContentChange(event.target.value)}
-          placeholder="Start writing your case overview, applicable RTRW/RDTR regulations, and compliance findings…"
-          aria-label="Document content"
-          className="min-h-[360px] flex-1 resize-none border-0 bg-transparent px-0 py-0 text-sm leading-relaxed text-[#0F1E2E] shadow-none placeholder:text-[#8A9BAE] focus-visible:ring-0"
-        />
+        {editor && <DocumentToolbar editor={editor} />}
+
+        <div className="relative flex min-h-[360px] flex-1 flex-col">
+          {!content.trim() && (
+            <p className="pointer-events-none absolute inset-x-0 top-0 text-sm leading-relaxed text-[#8A9BAE]">
+              {PLACEHOLDER}
+            </p>
+          )}
+          <EditorContent editor={editor} className="flex flex-1 flex-col" />
+        </div>
       </div>
 
       <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[#E6EDF4] px-6 text-xs text-[#5E7287]">
