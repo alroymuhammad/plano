@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { listDocuments } from '../../modules/documents/client'
+import { readLastOpenedDocumentId, resolveLanding } from '../../modules/documents/landing'
 import { createWorkspaceErrorComponent } from '../-error-view'
 
 const DocumentsIndexError = createWorkspaceErrorComponent({
@@ -10,11 +11,15 @@ const DocumentsIndexError = createWorkspaceErrorComponent({
 })
 
 export const Route = createFileRoute('/_authenticated/')({
-  loader: async () => {
-    const [latest] = await listDocuments()
+  loader: async ({ context }) => {
+    const documents = await listDocuments()
+    const documentId = resolveLanding(
+      readLastOpenedDocumentId(context.auth.user?.id ?? null),
+      documents,
+    )
 
-    if (latest) {
-      throw redirect({ to: '/document/$documentId', params: { documentId: latest.id } })
+    if (documentId) {
+      throw redirect({ to: '/document/$documentId', params: { documentId } })
     }
 
     throw redirect({ to: '/document' })
