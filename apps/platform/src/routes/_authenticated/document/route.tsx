@@ -7,6 +7,7 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useAuth } from '../../../modules/auth/hooks/use-auth'
 import { DocumentEditor } from '../../../modules/documents/components/document-editor'
 import { useActiveDocument } from '../../../modules/documents/hooks/use-active-document'
 import { useDocumentDraft } from '../../../modules/documents/hooks/use-document-draft'
@@ -51,8 +52,11 @@ function DocumentSession({
   onCreated: (document: AnalysisDocument) => void
 }) {
   const navigate = useNavigate()
+  const auth = useAuth()
   const editor = useDocumentDraft({
     document,
+    userId: auth.user?.id ?? null,
+    sessionExpired: auth.status === 'expired',
     onCreated: (createdDocument) => {
       onCreated(createdDocument)
       void navigate({

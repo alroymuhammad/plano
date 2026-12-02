@@ -1,9 +1,9 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createDocument, updateDocument } from '../client'
+import { clearStashOnClean, openDraftState, stashUnsavedDraft } from '../draft-stash'
 import {
   documentIdOf,
   draftReducer,
-  initialDraftState,
   patchOf,
   saveStatusOf,
   type Draft,
@@ -36,8 +36,8 @@ type Handlers = {
   onCreated?: (document: AnalysisDocument) => void
 }
 
-function createDraftEngine(document: AnalysisDocument | null) {
-  let state = initialDraftState(document)
+function createDraftEngine(document: AnalysisDocument | null, userId: string | null) {
+  let state = openDraftState(userId, document)
   let attached = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let handlers: Handlers = { sync: { upsert: () => {}, isDeleted: () => false } }
@@ -59,6 +59,7 @@ function createDraftEngine(document: AnalysisDocument | null) {
       return
     }
 
+    clearStashOnClean(userId, state.phase, next.phase)
     state = next
     schedule()
     listeners.forEach((listener) => listener())
@@ -166,6 +167,9 @@ function createDraftEngine(document: AnalysisDocument | null) {
       attached = false
       save()
     },
+    stash() {
+      stashUnsavedDraft(userId, state)
+    },
     dispatch,
     changeTitle,
     changeContent,
@@ -188,12 +192,16 @@ function createDraftEngine(document: AnalysisDocument | null) {
 
 export function useDocumentDraft({
   document,
+  userId,
+  sessionExpired,
   onCreated,
 }: {
   document: AnalysisDocument | null
+  userId: string | null
+  sessionExpired: boolean
   onCreated?: (document: AnalysisDocument) => void
 }) {
-  const [engine] = useState(() => createDraftEngine(document))
+  const [engine] = useState(() => createDraftEngine(document, userId))
   const sync = useContext(DocumentsSyncContext)
   const { renamed } = sync
   const appliedRename = useRef(renamed)
@@ -208,6 +216,12 @@ export function useDocumentDraft({
 
     return () => engine.detach()
   }, [engine])
+
+  useEffect(() => {
+    if (sessionExpired) {
+      engine.stash()
+    }
+  }, [engine, sessionExpired])
 
   useEffect(() => {
     if (
