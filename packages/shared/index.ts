@@ -4,11 +4,13 @@ export {
   chatSourceKey,
   citationRefs,
   citedLibrarySources,
+  citedWebSources,
   isSafeExternalUrl,
   parseChatSource,
   parseLibraryChatSource,
   parseLibraryPassageSource,
   parseWebChatSource,
+  webCitationRefs,
 } from './chat-source'
 export {
   MAX_LIBRARY_DOCUMENTS,

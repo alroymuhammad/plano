@@ -3,8 +3,8 @@ import { agentToClientStream, type ClientStreamEvent } from '@anvia/client'
 import {
   DEFAULT_COMPACTION,
   SEARCH_LIBRARY_TOOL_NAME,
+  WEB_SEARCH_TOOL_NAME,
   buildMentionedLibraryDocumentsBlock,
-  webSearchTool,
   type CompactionOptions,
   type LibraryScope,
   type MentionedLibraryDocument,
@@ -19,6 +19,7 @@ import {
 import {
   appendUniqueChatSources,
   citedLibrarySources,
+  citedWebSources,
   parseLibraryPassageSource,
   parseWebChatSource,
 } from '@plano/shared'
@@ -413,7 +414,7 @@ export async function* streamChatTurn(
     agentTools.libraryScope = libraryScope
   }
 
-  const webSources: ChatSource[] = []
+  const retrievedWebSources: WebChatSource[] = []
   const seenWebSources = new Set<string>()
   const retrievedLibrarySources: LibraryChatSource[] = []
   const agentEvents = stored
@@ -446,8 +447,12 @@ export async function* streamChatTurn(
     }
 
     if (event.type === 'tool_result' && event.result.status === 'success') {
-      if (event.toolName === webSearchTool.name) {
-        appendUniqueChatSources(webSources, seenWebSources, extractWebSources(event.result.output))
+      if (event.toolName === WEB_SEARCH_TOOL_NAME) {
+        appendUniqueChatSources(
+          retrievedWebSources,
+          seenWebSources,
+          extractWebSources(event.result.output),
+        )
       }
 
       if (event.toolName === SEARCH_LIBRARY_TOOL_NAME) {
@@ -463,7 +468,10 @@ export async function* streamChatTurn(
     const reply = event.text ?? ''
     const sources = stored
       ? (stored.sources ?? [])
-      : [...citedLibrarySources(reply, retrievedLibrarySources), ...webSources]
+      : [
+          ...citedLibrarySources(reply, retrievedLibrarySources),
+          ...citedWebSources(reply, retrievedWebSources),
+        ]
 
     if (!stored) {
       try {

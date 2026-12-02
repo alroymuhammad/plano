@@ -1,6 +1,11 @@
 import { tavily, type TavilyClient } from '@tavily/core'
 import type { WebSearchResult, WebSearchSource } from '../../types'
 
+export type WebSearchResponse = {
+  answer?: string | null
+  results: { title?: string; url: string; content?: string }[]
+}
+
 let client: TavilyClient | undefined
 
 export function getClient() {
@@ -14,7 +19,10 @@ export function getClient() {
   return client
 }
 
-function toSource(result: { title?: string; url: string; content?: string }): WebSearchSource {
+function toSource(
+  result: WebSearchResponse['results'][number],
+  refs: Map<string, number> | undefined,
+): WebSearchSource {
   const url = result.url.trim()
   const title = result.title?.trim() || url
   const snippet = result.content?.trim()
@@ -24,18 +32,44 @@ function toSource(result: { title?: string; url: string; content?: string }): We
     source.snippet = snippet
   }
 
+  if (refs) {
+    const ref = refs.get(url) ?? refs.size + 1
+
+    refs.set(url, ref)
+    source.ref = ref
+  }
+
   return source
 }
 
-export async function searchWebWithSources(query: string): Promise<WebSearchResult> {
-  const response = await getClient().search(query, {
+export function toWebSearchResult(
+  response: WebSearchResponse,
+  refs?: Map<string, number>,
+): WebSearchResult {
+  const sources = response.results
+    .filter((r) => r.url.trim().length > 0)
+    .map((r) => toSource(r, refs))
+  const results = sources.map((source) => {
+    const label = source.ref === undefined ? '' : `[w${source.ref}] `
+
+    return `- ${label}${source.title} — ${source.url}\n  ${source.snippet ?? ''}`
+  })
+  const text = [`Answer: ${response.answer ?? 'none'}`, ...results].join('\n')
+
+  return { text, sources }
+}
+
+export function fetchWebResults(query: string): Promise<WebSearchResponse> {
+  return getClient().search(query, {
     searchDepth: 'basic',
     maxResults: 5,
     includeAnswer: true,
   })
-  const results = response.results.map((r) => `- ${r.title} — ${r.url}\n  ${r.content}`)
-  const text = [`Answer: ${response.answer ?? 'none'}`, ...results].join('\n')
-  const sources = response.results.filter((r) => r.url.trim().length > 0).map(toSource)
+}
 
-  return { text, sources }
+export async function searchWebWithSources(
+  query: string,
+  refs?: Map<string, number>,
+): Promise<WebSearchResult> {
+  return toWebSearchResult(await fetchWebResults(query), refs)
 }

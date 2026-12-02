@@ -1,13 +1,13 @@
 import type { AnyTool } from '@anvia/core'
 import type { ChatToolOptions } from '../types'
 import { createSearchLibraryTool } from './search-library'
-import { webSearchTool } from './web-search'
+import { createWebSearchTool } from './web-search'
 
 export function createChatTools(options: ChatToolOptions = {}): AnyTool[] {
   const chatTools: AnyTool[] = []
 
   if (options.webSearch ?? true) {
-    chatTools.push(webSearchTool)
+    chatTools.push(createWebSearchTool())
   }
 
   if (options.librarySearch) {
