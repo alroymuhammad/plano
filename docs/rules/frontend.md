@@ -30,3 +30,4 @@ apps/platform/src/
 - Cross-module reuse of generic UI goes to `packages/ui`, not module-to-module imports.
 - Flows with several phases (save, create, handoff) are one reducer over a discriminated union with legal transitions only, not parallel refs or booleans. No module-level mutable state for user data or handoffs between routes; share state through a layout route or router state (decision 0043).
 - Pure logic (reducers, parsers, rules) gets a `*.test.ts` next to it, run by `pnpm --filter platform test` on `node:test` through `tsx` (decision 0047). Don't test React components this way.
+- The workspace layout owns the Analysis Document list fetch. Route loaders don't call `listDocuments`. AI Chat (anvia, `@plano/ui/chat`) loads lazily from the layout, so the layout and other routes don't import it statically (decision 0049).

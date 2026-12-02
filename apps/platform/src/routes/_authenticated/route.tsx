@@ -17,6 +17,7 @@ import {
   redirect,
   useNavigate,
   useParams,
+  useRouterState,
 } from '@tanstack/react-router'
 import {
   ChevronRight,
@@ -28,7 +29,7 @@ import {
   PlusCircle,
   Search,
 } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
 import { useSignOut } from '../../modules/auth/hooks/use-sign-out'
 import {
@@ -45,13 +46,21 @@ import {
 } from '../../modules/documents/hooks/use-documents-list'
 import { WorkspaceHeaderContext, type WorkspaceHeader } from './-workspace-header'
 import type { SaveStatus } from '../../modules/documents/types'
-import { ChatPanel } from '../../modules/chat/components/chat-panel'
-import { useChatSession } from '../../modules/chat/hooks/use-chat-session'
-import { useChatThreads } from '../../modules/chat/hooks/use-chat-threads'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
 import { LibraryPanel } from '../../modules/library/components/library-panel'
 import { useLibrary } from '../../modules/library/hooks/use-library'
+import {
+  isLandingVisit,
+  readLastOpenedDocumentId,
+  resolveLanding,
+} from '../../modules/documents/landing'
+
+const AiChatPanel = lazy(() =>
+  import('../../modules/chat/components/ai-chat-panel').then((module) => ({
+    default: module.AiChatPanel,
+  })),
+)
 
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ context, location }) => {
@@ -93,19 +102,33 @@ function AuthenticatedLayout() {
   const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
   const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null)
+  const [mentionRequest, setMentionRequest] = useState<{ id: string } | null>(null)
   const [sidebarView, setSidebarView] = useState<
     'menu' | 'documents' | 'library' | 'find-documents'
   >('menu')
   const documentsList = useDocumentsList()
   const findDocuments = useFindDocuments(auth.user?.id ?? null)
   const library = useLibrary()
-  const chatThreads = useChatThreads()
-  const chatSession = useChatSession({
-    onThreadSaved: chatThreads.upsert,
-    activeDocument,
-    libraryDocuments: library.documents,
-  })
   const { documentId } = useParams({ strict: false })
+  const landing = useRouterState({ select: (state) => isLandingVisit(state.location.state) })
+  const userId = auth.user?.id ?? null
+  const listedDocuments = documentsList.documents
+
+  useEffect(() => {
+    if (!landing || documentId !== undefined || !listedDocuments) {
+      return
+    }
+
+    const landingId = resolveLanding(readLastOpenedDocumentId(userId), listedDocuments)
+
+    if (landingId) {
+      void navigate({
+        to: '/document/$documentId',
+        params: { documentId: landingId },
+        replace: true,
+      })
+    }
+  }, [landing, documentId, listedDocuments, userId, navigate])
 
   async function handleDelete(id: string) {
     await documentsList.remove(id)
@@ -186,7 +209,7 @@ function AuthenticatedLayout() {
               library={library}
               onBack={() => setSidebarView('menu')}
               onAddToChat={(id) => {
-                chatSession.mentions.add(id)
+                setMentionRequest({ id })
                 setChatView('thread')
                 setRightOpen(true)
               }}
@@ -352,13 +375,16 @@ function AuthenticatedLayout() {
         }`}
       >
         <div className="flex h-full w-80 flex-col">
-          <ChatPanel
-            session={chatSession}
-            threads={chatThreads}
-            view={chatView}
-            onViewChange={setChatView}
-            onCollapse={() => setRightOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <AiChatPanel
+              activeDocument={activeDocument}
+              libraryDocuments={library.documents}
+              mentionRequest={mentionRequest}
+              view={chatView}
+              onViewChange={setChatView}
+              onCollapse={() => setRightOpen(false)}
+            />
+          </Suspense>
         </div>
       </aside>
     </div>
