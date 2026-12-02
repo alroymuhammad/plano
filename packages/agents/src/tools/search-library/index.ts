@@ -10,7 +10,7 @@ const MAX_TOP_K = 20
 
 function describeTool(scope: LibraryScope | undefined) {
   const base =
-    "Search the Analyst's Library of ready Library Documents. Returns the best matching Passages, each with its document, pages, heading, a verbatim quote, and a ref number. Cite a Passage by writing its ref as an inline marker, such as [3]; a Passage keeps its ref for the whole turn."
+    "Search the Analyst's Library of ready Library Documents. Returns the best matching Passages, each with its document, pages, heading, a ref number, and numbered sentences. Cite the sentence a claim relies on as [ref.n], such as [3.2] for sentence 2 of Passage 3; cite a whole Passage as [ref], such as [3]. Write several markers side by side, such as [3.2][5], never as a comma list such as [3,5]. A Passage keeps its ref for the whole turn."
 
   if (!scope || scope.mentionedDocuments.length === 0) {
     return base

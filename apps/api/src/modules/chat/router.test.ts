@@ -1217,6 +1217,37 @@ describe('chat router', () => {
       assert.deepEqual(sources.reloaded, expectedSources)
     }))
 
+  it('streams and saves the cited sentence for [ref.n] and the whole Passage for [ref] in first-use order, dropping unknown refs', () =>
+    withAnalyst(async (analyst) => {
+      const sentenced = (ref: number, page: number, sentences: string[]) => ({
+        ...libraryPassage(ref, page, sentences.join(' ')),
+        sentences: sentences.map((text, index) => ({ index: index + 1, text })),
+      })
+      const run = citingAgent(
+        'Zona perumahan [1.2]. KDB 60% [3]. Ulang [1.2][3]. Lain hal [1, 4]. Tidak ada [1.5][9.1].',
+        [
+          {
+            toolName: 'searchLibrary',
+            value: [
+              sentenced(1, 12, ['Zona perumahan.', 'Berlaku untuk perumahan.']),
+              sentenced(3, 18, ['Lain hal.', 'KDB 60%.']),
+            ],
+          },
+        ],
+      )
+      const expectedSources = [
+        { ...libraryCitation(1, 12, 'Berlaku untuk perumahan.'), sentence: 2 },
+        libraryCitation(3, 18, 'Lain hal. KDB 60%.'),
+        libraryCitation(1, 12, 'Zona perumahan. Berlaku untuk perumahan.'),
+      ]
+
+      const sources = await savedSourcesOf(analyst, run)
+
+      assert.deepEqual(sources.streamed, expectedSources)
+      assert.deepEqual(sources.saved, expectedSources)
+      assert.deepEqual(sources.reloaded, expectedSources)
+    }))
+
   it('saves no Library Citations for an answer without markers or with only unretrieved ones', () =>
     withAnalyst(async (analyst) => {
       const retrieved = [libraryPassage(1, 12, 'Zona perumahan.')]

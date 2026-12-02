@@ -1,4 +1,11 @@
-import type { ChatSource, LibraryChatSource, WebChatSource } from './types'
+import type {
+  ChatSource,
+  CitationMarker,
+  LibrarySentence,
+  LibraryChatSource,
+  RetrievedLibrarySource,
+  WebChatSource,
+} from './types'
 
 export function isSafeExternalUrl(value: string) {
   try {
@@ -95,10 +102,43 @@ export function parseLibraryChatSource(entry: unknown): LibraryChatSource | null
     source.ref = record.ref
   }
 
+  if (
+    typeof record.sentence === 'number' &&
+    Number.isInteger(record.sentence) &&
+    record.sentence >= 1
+  ) {
+    source.sentence = record.sentence
+  }
+
   return source
 }
 
-export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | null {
+function parseLibrarySentences(entry: unknown): LibrarySentence[] {
+  if (!Array.isArray(entry)) {
+    return []
+  }
+
+  const sentences: LibrarySentence[] = []
+
+  for (const item of entry) {
+    const record = asRecord(item)
+
+    if (
+      record &&
+      typeof record.index === 'number' &&
+      Number.isInteger(record.index) &&
+      record.index >= 1 &&
+      typeof record.text === 'string' &&
+      record.text.trim()
+    ) {
+      sentences.push({ index: record.index, text: record.text })
+    }
+  }
+
+  return sentences
+}
+
+export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySource | null {
   const record = asRecord(entry)
 
   if (!record) {
@@ -111,7 +151,7 @@ export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | n
     return null
   }
 
-  return parseLibraryChatSource({
+  const source = parseLibraryChatSource({
     kind: 'library',
     documentId: document.id,
     documentTitle: document.title,
@@ -121,31 +161,93 @@ export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | n
     quote: record.quote,
     ref: record.ref,
   })
+
+  if (!source) {
+    return null
+  }
+
+  return { ...source, sentences: parseLibrarySentences(record.sentences) }
 }
 
-const CITATION_MARKER_PATTERN = /\[(\d+(?:\s*,\s*\d+)*)\]/g
+// [2], [2.3], [2][5], and the legacy comma list [2, 5] (several Passages).
+const CITATION_MARKER_PATTERN = /\[(\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?)*)\]/g
 
-export function citationRefs(text: string): number[] {
-  const refs: number[] = []
+function citationMarkerOf(item: string): CitationMarker {
+  const [ref, sentence] = item.trim().split('.')
+
+  if (sentence === undefined) {
+    return { ref: Number(ref) }
+  }
+
+  return { ref: Number(ref), sentence: Number(sentence) }
+}
+
+export function citationMarkers(text: string): CitationMarker[] {
+  const markers: CitationMarker[] = []
 
   for (const match of text.matchAll(CITATION_MARKER_PATTERN)) {
-    for (const ref of match[1].split(',').map(Number)) {
-      if (!refs.includes(ref)) {
-        refs.push(ref)
+    for (const item of match[1].split(',')) {
+      const marker = citationMarkerOf(item)
+      const seen = markers.some(
+        (known) => known.ref === marker.ref && known.sentence === marker.sentence,
+      )
+
+      if (!seen) {
+        markers.push(marker)
       }
     }
   }
 
-  return refs
+  return markers
+}
+
+function libraryCitation(
+  passage: RetrievedLibrarySource,
+  quote: string,
+  sentence: number | undefined,
+): LibraryChatSource {
+  const source: LibraryChatSource = {
+    kind: 'library',
+    documentId: passage.documentId,
+    documentTitle: passage.documentTitle,
+    pageStart: passage.pageStart,
+    pageEnd: passage.pageEnd,
+    heading: passage.heading,
+    quote,
+  }
+
+  if (passage.ref !== undefined) {
+    source.ref = passage.ref
+  }
+
+  if (sentence !== undefined) {
+    source.sentence = sentence
+  }
+
+  return source
 }
 
 export function citedLibrarySources(
   text: string,
-  retrieved: LibraryChatSource[],
+  retrieved: RetrievedLibrarySource[],
 ): LibraryChatSource[] {
-  const byRef = new Map(retrieved.map((source) => [source.ref, source]))
+  const byRef = new Map(retrieved.map((passage) => [passage.ref, passage]))
 
-  return citationRefs(text).flatMap((ref) => byRef.get(ref) ?? [])
+  return citationMarkers(text).flatMap(({ ref, sentence }) => {
+    const passage = byRef.get(ref)
+
+    if (!passage) {
+      return []
+    }
+
+    if (sentence === undefined) {
+      return [libraryCitation(passage, passage.quote, undefined)]
+    }
+
+    const cited = passage.sentences.find((candidate) => candidate.index === sentence)
+
+    return cited ? [libraryCitation(passage, cited.text, sentence)] : []
+  })
 }
 
 export function parseChatSource(entry: unknown): ChatSource | null {
