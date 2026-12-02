@@ -34,9 +34,10 @@ describe('DocumentExport', () => {
   afterEach(() => {
     cleanup()
     mock.restoreAll()
+    Reflect.deleteProperty(window, 'print')
   })
 
-  it('sits directly in the header and offers Word and Markdown', () => {
+  it('sits directly in the header and offers Word, Markdown, and PDF', () => {
     render(<DocumentExport title="Zoning memo" markdown="Body text." />)
 
     assert.ok(screen.getByRole('button', { name: 'Export' }))
@@ -44,8 +45,23 @@ describe('DocumentExport', () => {
 
     assert.deepEqual(
       screen.getAllByRole('menuitem').map((item) => item.textContent),
-      ['Word (.docx)', 'Markdown (.md)'],
+      ['Word (.docx)', 'Markdown (.md)', 'PDF (.pdf)'],
     )
+  })
+
+  it('opens the browser print dialog for PDF and downloads nothing', async () => {
+    const downloads = captureDownloads()
+    const print = mock.fn(() => {})
+
+    // happy-dom has no window.print, so the stub is installed directly and removed after the test.
+    Object.assign(window, { print })
+
+    render(<DocumentExport title="Zoning memo" markdown="Body." />)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }))
+
+    await waitFor(() => assert.equal(print.mock.callCount(), 1))
+    assert.equal(downloads.length, 0)
   })
 
   it('downloads the current Markdown as <title>.md', async () => {

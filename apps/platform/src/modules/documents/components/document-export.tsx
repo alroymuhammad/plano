@@ -49,6 +49,12 @@ const EXPORT_FORMATS: ExportFormat[] = [
       downloadFile(blob, `${safeFileName(title)}.md`)
     },
   },
+  {
+    label: 'PDF (.pdf)',
+    save: async () => {
+      window.print()
+    },
+  },
 ]
 
 export function DocumentExport({ title, markdown }: ExportSource) {

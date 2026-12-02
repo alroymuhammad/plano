@@ -1,6 +1,17 @@
 @import '@plano/ui/globals.css';
 @source '.';
 
+/* Print view for Export to PDF (product 0021). Region hides are `print:hidden` on the owning JSX. */
+@page {
+  margin: 2cm;
+}
+
+@media print {
+  [data-slot='scroll-area-scrollbar'] {
+    display: none;
+  }
+}
+
 @theme {
   --animate-scan-beam: plano-scan-beam 1.8s ease-in-out infinite;
   --animate-dot-pulse: plano-dot-pulse 1.1s ease-in-out infinite;

@@ -43,7 +43,7 @@ export function DocumentEditor({
       attributes: {
         'aria-label': 'Document content',
         class:
-          'min-h-[360px] flex-1 text-sm leading-relaxed text-[#0F1E2E] outline-none [&_h2]:mb-2 [&_h2]:mt-6 [&_h2]:text-base [&_h2]:font-semibold [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-6',
+          'min-h-[360px] flex-1 text-sm leading-relaxed text-[#0F1E2E] outline-none print:text-black[&_h2]:mb-2 [&_h2]:mt-6 [&_h2]:text-base [&_h2]:font-semibold [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-2 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-6',
       },
     },
     onUpdate: ({ editor }) => {
@@ -82,9 +82,9 @@ export function DocumentEditor({
   }, [editor, content])
 
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-8 py-10">
-        <div className="flex items-center justify-between gap-3">
+    <div className="flex min-h-[calc(100dvh-3rem)] flex-col print:min-h-0">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-8 py-10 print:max-w-none print:p-0">
+        <div className="flex items-center justify-between gap-3 print:hidden">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#1B3B5C]">Document</p>
           <DocumentExport title={title} markdown={content} />
         </div>
@@ -102,16 +102,16 @@ export function DocumentEditor({
           placeholder="Untitled"
           aria-label="Document title"
           maxLength={200}
-          className="mt-2 h-auto border-0 bg-transparent px-0 py-1 text-2xl font-semibold tracking-tight text-[#0F1E2E] shadow-none placeholder:text-[#8A9BAE] focus-visible:ring-0"
+          className="mt-2 h-auto border-0 bg-transparent px-0 py-1 text-2xl font-semibold tracking-tight text-[#0F1E2E] shadow-none placeholder:text-[#8A9BAE] focus-visible:ring-0 print:text-black"
         />
 
-        <Separator className="my-5 bg-[#E6EDF4]" />
+        <Separator className="my-5 bg-[#E6EDF4] print:hidden" />
 
         {editor && <DocumentToolbar editor={editor} />}
 
-        <div className="relative flex min-h-[360px] flex-1 flex-col">
+        <div className="relative flex min-h-[360px] flex-1 flex-col print:min-h-0">
           {!content.trim() && (
-            <p className="pointer-events-none absolute inset-x-0 top-0 text-sm leading-relaxed text-[#8A9BAE]">
+            <p className="pointer-events-none absolute inset-x-0 top-0 text-sm leading-relaxed text-[#8A9BAE] print:hidden">
               {PLACEHOLDER}
             </p>
           )}
@@ -119,7 +119,7 @@ export function DocumentEditor({
         </div>
       </div>
 
-      <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[#E6EDF4] px-6 text-xs text-[#5E7287]">
+      <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[#E6EDF4] px-6 text-xs text-[#5E7287] print:hidden">
         <span>{hint}</span>
         <span>{words === 1 ? '1 word' : `${words} words`}</span>
       </footer>
