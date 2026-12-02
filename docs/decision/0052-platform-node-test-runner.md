@@ -1,6 +1,6 @@
 # 0052 — Node's test runner through tsx for platform pure modules
 
-Status: accepted (extends 0024)
+Status: accepted (extends 0024; amended by 0056)
 Date: 2026-12-02
 
 ## Context
