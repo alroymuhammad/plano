@@ -226,3 +226,24 @@ describe('toDocx', () => {
     assert.deepEqual(body.runs, [plain('Price * 2 and 3 _ 4.')])
   })
 })
+
+describe('toDocx type scale', () => {
+  /** The size in half-points of a named Word style, read from styles.xml. */
+  function sizeOf(styles: string, styleId: string): number | null {
+    const block = new RegExp(`<w:style [^>]*w:styleId="${styleId}"[\\s\\S]*?</w:style>`).exec(
+      styles,
+    )
+    const size = block ? /<w:sz w:val="(\d+)"/.exec(block[0]) : null
+
+    return size ? Number(size[1]) : null
+  }
+
+  it('sets Title, Heading 2 and Normal to 30, 20 and 16 px, in points', async () => {
+    const parts = zipParts(await Packer.toBuffer(toDocx('Zoning memo', '## Scope\n\nBody.')))
+    const styles = parts.get('word/styles.xml') ?? ''
+
+    assert.equal(sizeOf(styles, 'Title'), 45)
+    assert.equal(sizeOf(styles, 'Heading2'), 30)
+    assert.equal(/<w:docDefaults>[\s\S]*?<w:sz w:val="(\d+)"/.exec(styles)?.[1], '24')
+  })
+})

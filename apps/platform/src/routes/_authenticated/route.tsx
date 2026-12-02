@@ -20,11 +20,13 @@ import {
 } from '@plano/ui/components/dropdown-menu'
 import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Separator } from '@plano/ui/components/separator'
+import type { Editor } from '@tiptap/react'
 import {
   Link,
   Outlet,
   createFileRoute,
   redirect,
+  useMatch,
   useNavigate,
   useParams,
 } from '@tanstack/react-router'
@@ -38,10 +40,12 @@ import {
   PlusCircle,
   Search,
 } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
 import { useSignOut } from '../../modules/auth/hooks/use-sign-out'
 import { unauthenticatedRedirectSearch } from '../../modules/auth/state'
+import { DocumentExport } from '../../modules/documents/components/document-export'
+import { DocumentFormatToolbar } from '../../modules/documents/components/document-toolbar'
 import {
   DocumentsPanel,
   startNewDocument,
@@ -56,7 +60,11 @@ import {
 } from '../../modules/documents/hooks/use-documents-list'
 import { LandingPendingContext, useLandingFallback } from './-use-landing-fallback'
 import { useWorkspaceSignOut } from './-use-workspace-sign-out'
-import { WorkspaceHeaderContext, type WorkspaceHeader } from './-workspace-header'
+import {
+  WorkspaceEditorContext,
+  WorkspaceHeaderContext,
+  type WorkspaceHeader,
+} from './-workspace-header'
 import type { SaveStatus } from '../../modules/documents/types'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
@@ -108,6 +116,11 @@ function AuthenticatedLayout() {
   const [rightOpen, setRightOpen] = useState(true)
   const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [titleFocused, setTitleFocused] = useState(false)
+  const editorControls = useMemo(() => ({ setEditor, setTitleFocused }), [])
+  const onDocumentRoute =
+    useMatch({ from: '/_authenticated/document', shouldThrow: false }) !== undefined
   const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null)
   const [mentionRequest, setMentionRequest] = useState<{ id: string } | null>(null)
   const [sidebarView, setSidebarView] = useState<
@@ -330,7 +343,7 @@ function AuthenticatedLayout() {
             </span>
             <span
               aria-live="polite"
-              className={`shrink-0 text-xs ${
+              className={`shrink-0 whitespace-nowrap text-xs ${
                 header.status === 'error' ? 'text-[#B42318]' : 'text-[#8A9BAE]'
               }`}
             >
@@ -339,6 +352,16 @@ function AuthenticatedLayout() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {onDocumentRoute && (
+              <>
+                <DocumentFormatToolbar editor={editor} disabled={titleFocused} />
+                <Separator
+                  orientation="vertical"
+                  className="mx-1 hidden h-5 bg-[#D6E0EA] md:block"
+                />
+                <DocumentExport title={header.title} editor={editor} />
+              </>
+            )}
             {!rightOpen && (
               <Button
                 variant="outline"
@@ -356,13 +379,15 @@ function AuthenticatedLayout() {
 
         <ScrollArea className="min-h-0 flex-1">
           <WorkspaceHeaderContext.Provider value={setHeader}>
-            <ActiveDocumentContext.Provider value={setActiveDocument}>
-              <DocumentsSyncContext.Provider value={documentsList.sync}>
-                <LandingPendingContext.Provider value={landingPending}>
-                  <Outlet />
-                </LandingPendingContext.Provider>
-              </DocumentsSyncContext.Provider>
-            </ActiveDocumentContext.Provider>
+            <WorkspaceEditorContext.Provider value={editorControls}>
+              <ActiveDocumentContext.Provider value={setActiveDocument}>
+                <DocumentsSyncContext.Provider value={documentsList.sync}>
+                  <LandingPendingContext.Provider value={landingPending}>
+                    <Outlet />
+                  </LandingPendingContext.Provider>
+                </DocumentsSyncContext.Provider>
+              </ActiveDocumentContext.Provider>
+            </WorkspaceEditorContext.Provider>
           </WorkspaceHeaderContext.Provider>
         </ScrollArea>
       </main>

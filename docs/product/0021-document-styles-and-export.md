@@ -1,6 +1,6 @@
 # 0021 — Fixed document styles and export
 
-Status: accepted
+Status: accepted; amended by 0022
 Date: 2026-12-02
 
 ## Problem

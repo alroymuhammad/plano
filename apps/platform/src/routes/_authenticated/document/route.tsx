@@ -13,7 +13,7 @@ import { DocumentEditor } from '../../../modules/documents/components/document-e
 import { useActiveDocument } from '../../../modules/documents/hooks/use-active-document'
 import { useDocumentDraft } from '../../../modules/documents/hooks/use-document-draft'
 import { LandingPendingContext } from '../-use-landing-fallback'
-import { useWorkspaceHeader } from '../-workspace-header'
+import { WorkspaceEditorContext, useWorkspaceHeader } from '../-workspace-header'
 import type { AnalysisDocument } from '../../../modules/documents/types'
 
 export const Route = createFileRoute('/_authenticated/document')({
@@ -71,6 +71,7 @@ function DocumentSession({
 }) {
   const navigate = useNavigate()
   const auth = useAuth()
+  const { setEditor, setTitleFocused } = useContext(WorkspaceEditorContext)
   const editor = useDocumentDraft({
     document,
     userId: auth.userId,
@@ -103,6 +104,8 @@ function DocumentSession({
       onTitleChange={editor.changeTitle}
       onContentChange={editor.changeContent}
       onTitleCommit={editor.commitTitle}
+      onTitleFocusChange={setTitleFocused}
+      onEditor={setEditor}
     />
   )
 }
