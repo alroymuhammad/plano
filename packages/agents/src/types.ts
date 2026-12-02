@@ -35,6 +35,7 @@ export type WebSearchSource = {
   title: string
   url: string
   snippet?: string
+  ref?: number
 }
 
 export type WebSearchResult = {
@@ -193,6 +194,11 @@ export type PassagePayload = PassageMetadata & {
   tags?: string[]
 }
 
+export type LibrarySentence = {
+  index: number
+  text: string
+}
+
 export type SearchLibraryPassage = {
   passageId: string
   ref: number
@@ -207,6 +213,7 @@ export type SearchLibraryPassage = {
   pageEnd: number
   heading: string
   quote: string
+  sentences: LibrarySentence[]
   score: number
 }
 

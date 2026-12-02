@@ -3,6 +3,7 @@ export type WebChatSource = {
   title: string
   url: string
   snippet?: string
+  ref?: number
 }
 
 export type LibraryChatSource = {
@@ -14,6 +15,21 @@ export type LibraryChatSource = {
   heading: string
   quote: string
   ref?: number
+  sentence?: number
+}
+
+export type LibrarySentence = {
+  index: number
+  text: string
+}
+
+export type RetrievedLibrarySource = LibraryChatSource & {
+  sentences: LibrarySentence[]
+}
+
+export type CitationMarker = {
+  ref: number
+  sentence?: number
 }
 
 export type ChatSource = WebChatSource | LibraryChatSource

@@ -2,6 +2,46 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createSearchLibraryTool } from './search-library'
 import { createChatTools } from './tools'
+import { createWebSearchTool } from './web-search'
+
+describe('webSearch refs', () => {
+  const sourceA = { title: 'A', url: 'https://a.example', content: 'Alpha' }
+  const sourceB = { title: 'B', url: 'https://b.example', content: 'Beta' }
+  const sourceC = { title: 'C', url: 'https://c.example', content: 'Gamma' }
+
+  it('numbers results w1, w2 and keeps the number of a result returned again', async () => {
+    const tool = createWebSearchTool(Infinity, async (query) =>
+      query === 'first' ? { results: [sourceA, sourceB] } : { results: [sourceB, sourceC] },
+    )
+
+    const first = await tool.call({ query: 'first' })
+    const second = await tool.call({ query: 'second' })
+
+    assert.deepEqual(
+      first.sources.map((source) => [source.url, source.ref]),
+      [
+        ['https://a.example', 1],
+        ['https://b.example', 2],
+      ],
+    )
+    assert.deepEqual(
+      second.sources.map((source) => [source.url, source.ref]),
+      [
+        ['https://b.example', 2],
+        ['https://c.example', 3],
+      ],
+    )
+    assert.match(second.text, /\[w2\] B/)
+    assert.match(second.text, /\[w3\] C/)
+  })
+
+  it('starts numbering again for each createChatTools call, so each turn has its own refs', async () => {
+    const [firstTurn] = createChatTools({ librarySearch: false })
+    const [secondTurn] = createChatTools({ librarySearch: false })
+
+    assert.notEqual(firstTurn, secondTurn)
+  })
+})
 
 describe('createChatTools', () => {
   it('enables webSearch by default and excludes searchLibrary', () => {

@@ -1,4 +1,11 @@
-import type { ChatSource, LibraryChatSource, WebChatSource } from './types'
+import type {
+  ChatSource,
+  CitationMarker,
+  LibrarySentence,
+  LibraryChatSource,
+  RetrievedLibrarySource,
+  WebChatSource,
+} from './types'
 
 export function isSafeExternalUrl(value: string) {
   try {
@@ -44,6 +51,10 @@ export function parseWebChatSource(entry: unknown): WebChatSource | null {
 
   if (typeof record.snippet === 'string' && record.snippet.trim()) {
     source.snippet = record.snippet.trim()
+  }
+
+  if (typeof record.ref === 'number' && Number.isInteger(record.ref) && record.ref >= 1) {
+    source.ref = record.ref
   }
 
   return source
@@ -95,10 +106,43 @@ export function parseLibraryChatSource(entry: unknown): LibraryChatSource | null
     source.ref = record.ref
   }
 
+  if (
+    typeof record.sentence === 'number' &&
+    Number.isInteger(record.sentence) &&
+    record.sentence >= 1
+  ) {
+    source.sentence = record.sentence
+  }
+
   return source
 }
 
-export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | null {
+function parseLibrarySentences(entry: unknown): LibrarySentence[] {
+  if (!Array.isArray(entry)) {
+    return []
+  }
+
+  const sentences: LibrarySentence[] = []
+
+  for (const item of entry) {
+    const record = asRecord(item)
+
+    if (
+      record &&
+      typeof record.index === 'number' &&
+      Number.isInteger(record.index) &&
+      record.index >= 1 &&
+      typeof record.text === 'string' &&
+      record.text.trim()
+    ) {
+      sentences.push({ index: record.index, text: record.text })
+    }
+  }
+
+  return sentences
+}
+
+export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySource | null {
   const record = asRecord(entry)
 
   if (!record) {
@@ -111,7 +155,7 @@ export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | n
     return null
   }
 
-  return parseLibraryChatSource({
+  const source = parseLibraryChatSource({
     kind: 'library',
     documentId: document.id,
     documentTitle: document.title,
@@ -121,15 +165,65 @@ export function parseLibraryPassageSource(entry: unknown): LibraryChatSource | n
     quote: record.quote,
     ref: record.ref,
   })
+
+  if (!source) {
+    return null
+  }
+
+  return { ...source, sentences: parseLibrarySentences(record.sentences) }
 }
 
-const CITATION_MARKER_PATTERN = /\[(\d+(?:\s*,\s*\d+)*)\]/g
+// [2], [2.3], [2][5], and the legacy comma list [2, 5] (several Passages).
+// [w1] marks a web result; webCitationRefs reads those and citationMarkers skips them.
+const CITATION_MARKER_PATTERN = /\[(w?\d+(?:\.\d+)?(?:\s*,\s*w?\d+(?:\.\d+)?)*)\]/g
+const WEB_MARKER_PATTERN = /^w(\d+)$/
 
-export function citationRefs(text: string): number[] {
+function citationMarkerOf(item: string): CitationMarker {
+  const [ref, sentence] = item.trim().split('.')
+
+  if (sentence === undefined) {
+    return { ref: Number(ref) }
+  }
+
+  return { ref: Number(ref), sentence: Number(sentence) }
+}
+
+export function citationMarkers(text: string): CitationMarker[] {
+  const markers: CitationMarker[] = []
+
+  for (const match of text.matchAll(CITATION_MARKER_PATTERN)) {
+    for (const item of match[1].split(',')) {
+      if (item.trim().startsWith('w')) {
+        continue
+      }
+
+      const marker = citationMarkerOf(item)
+      const seen = markers.some(
+        (known) => known.ref === marker.ref && known.sentence === marker.sentence,
+      )
+
+      if (!seen) {
+        markers.push(marker)
+      }
+    }
+  }
+
+  return markers
+}
+
+export function webCitationRefs(text: string): number[] {
   const refs: number[] = []
 
   for (const match of text.matchAll(CITATION_MARKER_PATTERN)) {
-    for (const ref of match[1].split(',').map(Number)) {
+    for (const item of match[1].split(',')) {
+      const web = WEB_MARKER_PATTERN.exec(item.trim())
+
+      if (!web) {
+        continue
+      }
+
+      const ref = Number(web[1])
+
       if (!refs.includes(ref)) {
         refs.push(ref)
       }
@@ -139,13 +233,65 @@ export function citationRefs(text: string): number[] {
   return refs
 }
 
+function libraryCitation(
+  passage: RetrievedLibrarySource,
+  quote: string,
+  sentence: number | undefined,
+): LibraryChatSource {
+  const source: LibraryChatSource = {
+    kind: 'library',
+    documentId: passage.documentId,
+    documentTitle: passage.documentTitle,
+    pageStart: passage.pageStart,
+    pageEnd: passage.pageEnd,
+    heading: passage.heading,
+    quote,
+  }
+
+  if (passage.ref !== undefined) {
+    source.ref = passage.ref
+  }
+
+  if (sentence !== undefined) {
+    source.sentence = sentence
+  }
+
+  return source
+}
+
 export function citedLibrarySources(
   text: string,
-  retrieved: LibraryChatSource[],
+  retrieved: RetrievedLibrarySource[],
 ): LibraryChatSource[] {
-  const byRef = new Map(retrieved.map((source) => [source.ref, source]))
+  const byRef = new Map(retrieved.map((passage) => [passage.ref, passage]))
 
-  return citationRefs(text).flatMap((ref) => byRef.get(ref) ?? [])
+  return citationMarkers(text).flatMap(({ ref, sentence }) => {
+    const passage = byRef.get(ref)
+
+    if (!passage) {
+      return []
+    }
+
+    if (sentence === undefined) {
+      return [libraryCitation(passage, passage.quote, undefined)]
+    }
+
+    const cited = passage.sentences.find((candidate) => candidate.index === sentence)
+
+    return cited ? [libraryCitation(passage, cited.text, sentence)] : []
+  })
+}
+
+export function citedWebSources(text: string, retrieved: WebChatSource[]): WebChatSource[] {
+  const byRef = new Map<number, WebChatSource>()
+
+  for (const source of retrieved) {
+    if (source.ref !== undefined) {
+      byRef.set(source.ref, source)
+    }
+  }
+
+  return webCitationRefs(text).flatMap((ref) => byRef.get(ref) ?? [])
 }
 
 export function parseChatSource(entry: unknown): ChatSource | null {

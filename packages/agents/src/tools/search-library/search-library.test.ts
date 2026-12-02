@@ -22,7 +22,7 @@ function twoPageOrdinance(version: string) {
       'BAB I',
       'KETENTUAN UMUM',
       'Pasal 1',
-      'Ruang lingkup Peraturan Daerah ini meliputi wilayah Kota Uji.',
+      'Perda No. 8 Tahun 2018 berlaku di Kota Uji sesuai ayat (3).',
       'Pasal 2',
       'Jangka waktu perencanaan tata ruang adalah 20 tahun, dari tahun 2025 sampai tahun 2045.',
     ],
@@ -71,6 +71,7 @@ describe('searchLibrary', () => {
   let superseded: IngestDocumentResult
   let unconfirmed: IngestDocumentResult
   let other: IngestDocumentResult
+  let pasal1Id: string
   let pasal2Id: string
   let query: string
 
@@ -130,9 +131,13 @@ describe('searchLibrary', () => {
     })
     other = await ingest(otherAnalystId, await write('other.pdf', 'A'))
 
+    const [pasal1] = (await passagesOf(own.documentId)).filter((passage) =>
+      passage.text.startsWith('Pasal 1\n'),
+    )
     const [pasal2] = (await passagesOf(own.documentId)).filter((passage) =>
       passage.text.startsWith('Pasal 2\n'),
     )
+    pasal1Id = pasal1.id
     pasal2Id = pasal2.id
     query = `${pasal2.heading}\n${pasal2.text}\nTopik: ketentuan_umum, substansi_teknis\nTag: tata ruang, perda`
   })
@@ -179,6 +184,30 @@ describe('searchLibrary', () => {
       'Pasal 2\nJangka waktu perencanaan tata ruang adalah 20 tahun, dari tahun 2025 sampai tahun 2045.\nPeninjauan kembali dilakukan setiap 5 tahun sekali.',
     )
     assert.doesNotMatch(hit.quote, /\nTopik:|\nTag:/)
+  })
+
+  it('splits each Passage into numbered sentences that keep "No." and "ayat (3)" intact', async () => {
+    const results = await tool.call({ query, documentIds: [own.documentId], topK: 20 })
+
+    assert.ok(Array.isArray(results))
+
+    const hit = results.find((result) => result.passageId === pasal1Id)
+
+    assert.ok(hit, 'Pasal 1 is not in the results')
+    assert.deepEqual(
+      hit.sentences.map((sentence) => sentence.index),
+      hit.sentences.map((_, index) => index + 1),
+    )
+    assert.ok(
+      hit.sentences.some(
+        (sentence) =>
+          sentence.text === 'Perda No. 8 Tahun 2018 berlaku di Kota Uji sesuai ayat (3).',
+      ),
+      JSON.stringify(hit.sentences),
+    )
+    for (const sentence of hit.sentences) {
+      assert.ok(hit.quote.includes(sentence.text), `"${sentence.text}" is not verbatim`)
+    }
   })
 
   it('quotes only verbatim text from the pages each result cites', async () => {
@@ -340,6 +369,13 @@ describe('searchLibrary', () => {
 
     assert.ok(Array.isArray(fresh))
     assert.equal(fresh[0].ref, 1)
+  })
+
+  it('tells the model to cite sentences as [ref.n] and to never write comma lists', async () => {
+    const definition = await tool.definition('')
+
+    assert.match(definition.description, /\[ref\.n\]/)
+    assert.match(definition.description, /never as a comma list such as \[3,5\]/)
   })
 
   it('returns 8 Passages when topK is not given', async () => {

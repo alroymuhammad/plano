@@ -5,7 +5,7 @@ export { DEFAULT_COMPACTION, runAgent } from './core'
 export { buildMentionedLibraryDocumentsBlock } from './instruction'
 export { createChatTools } from './tools/tools'
 export { createSearchLibraryTool, SEARCH_LIBRARY_TOOL_NAME } from './tools/search-library'
-export { webSearchTool } from './tools/web-search'
+export { WEB_SEARCH_TOOL_NAME } from './tools/web-search'
 export type {
   ChatToolOptions,
   CompactionOptions,
