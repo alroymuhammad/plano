@@ -1,5 +1,11 @@
-import type { LibraryChatSource } from '@plano/shared'
-import { Popover, PopoverContent, PopoverTrigger } from '@plano/ui/components/popover'
+import { isSafeExternalUrl, type LibraryChatSource, type WebChatSource } from '@plano/shared'
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from '@plano/ui/components/popover'
+import { Globe } from 'lucide-react'
 import {
   createContext,
   useContext,
@@ -9,7 +15,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { citationLabel, formatPageSpan } from '../citations'
+import { citationLabel, formatPageSpan, hostnameOf } from '../citations'
 
 const OPEN_DELAY_MS = 200
 const CLOSE_DELAY_MS = 150
@@ -211,6 +217,87 @@ function CitationItem({
         >
           {source.quote}
         </blockquote>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// A web chip is a link to the page, styled apart from Library chips: dashed
+// outline, neutral ink and a globe. Its popover shows the title and hostname.
+export function WebCitationChip({ source }: { source: WebChatSource }) {
+  const id = useId()
+  const group = useCitationPopoverGroup()
+  const open = group.open?.key === id
+  const safe = isSafeExternalUrl(source.url)
+  const hostname = safe ? hostnameOf(source.url) : null
+  const handlers = {
+    onPointerEnter: (event: { pointerType: string }) => {
+      if (event.pointerType === 'mouse') {
+        group.hoverEnter(id)
+      }
+    },
+    onPointerLeave: (event: { pointerType: string }) => {
+      if (event.pointerType === 'mouse') {
+        group.hoverLeave(id)
+      }
+    },
+  }
+  const chipClass =
+    'inline-flex h-5 max-w-full items-center gap-1 rounded-full border border-dashed border-[#B8C7D6] bg-white px-1.5 align-baseline text-[11px] leading-none font-medium whitespace-nowrap text-[#465A70]! no-underline! outline-none transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#8FA5BB] hover:bg-[#F3F7FA] hover:text-[#0F1E2E] focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100'
+  const label = (
+    <>
+      <Globe className="size-3 shrink-0 text-[#5E7287]" aria-hidden="true" />
+      <span className="min-w-0 truncate">{hostname ?? source.title}</span>
+    </>
+  )
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          group.dismiss()
+        }
+      }}
+    >
+      <PopoverAnchor asChild>
+        {safe ? (
+          <a
+            href={source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={chipClass}
+            onFocus={() => group.hoverEnter(id)}
+            onBlur={() => group.hoverLeave(id)}
+            {...handlers}
+          >
+            {label}
+          </a>
+        ) : (
+          <span className={chipClass} {...handlers}>
+            {label}
+          </span>
+        )}
+      </PopoverAnchor>
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={6}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') {
+            group.hoverEnter(id)
+          }
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') {
+            group.hoverLeave(id)
+          }
+        }}
+        className="w-80 max-w-[calc(100vw-2rem)] [--tw-ease:cubic-bezier(0.23,1,0.32,1)] animation-duration-150 p-3 text-xs motion-reduce:animate-none"
+      >
+        <p className="font-medium leading-snug break-words text-[#0F1E2E]">{source.title}</p>
+        {hostname && <p className="mt-1 truncate text-[11px] text-[#5E7287]">{hostname}</p>}
       </PopoverContent>
     </Popover>
   )

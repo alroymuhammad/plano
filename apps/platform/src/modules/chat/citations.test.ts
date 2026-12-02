@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ChatSource, LibraryChatSource } from '@plano/shared'
+import type { ChatSource, LibraryChatSource, WebChatSource } from '@plano/shared'
 import {
   citationChipIndex,
   citationLabel,
@@ -8,6 +8,7 @@ import {
   citationSegments,
   needsSourcesCard,
   readableText,
+  webCitationChipIndex,
 } from './citations'
 
 function library(overrides: Partial<LibraryChatSource> = {}): LibraryChatSource {
@@ -22,6 +23,16 @@ function library(overrides: Partial<LibraryChatSource> = {}): LibraryChatSource 
     quote: '(3) KDB paling tinggi 60 persen dari luas persil.',
     ref: 2,
     sentence: 3,
+    ...overrides,
+  }
+}
+
+function webSource(overrides: Partial<WebChatSource> = {}): WebChatSource {
+  return {
+    kind: 'web',
+    title: 'Peta RTRW Surabaya',
+    url: 'https://www.example.go.id/rtrw',
+    ref: 1,
     ...overrides,
   }
 }
@@ -60,10 +71,35 @@ describe('citationSegments', () => {
     ])
   })
 
-  it('keeps web markers as plain text', () => {
-    assert.deepEqual(citationSegments('Web says [w1].', [first], { streaming: false }), [
-      { kind: 'text', text: 'Web says [w1].' },
+  it('turns a web marker into a web segment for the cited web source', () => {
+    const web = webSource()
+
+    assert.deepEqual(citationSegments('Web says [w1].', [web], { streaming: false }), [
+      { kind: 'text', text: 'Web says ' },
+      { kind: 'web', source: web },
+      { kind: 'text', text: '.' },
     ])
+  })
+
+  it('drops a web marker that no cited web source matches', () => {
+    assert.deepEqual(citationSegments('Claim [w9].', [webSource()], { streaming: false }), [
+      { kind: 'text', text: 'Claim .' },
+    ])
+  })
+
+  it('segments Library and web markers side by side in one answer', () => {
+    const web = webSource({ ref: 2 })
+
+    assert.deepEqual(
+      citationSegments('Lib [2.3] and web [w2].', [second, web], { streaming: false }),
+      [
+        { kind: 'text', text: 'Lib ' },
+        { kind: 'chip', sources: [second] },
+        { kind: 'text', text: ' and web ' },
+        { kind: 'web', source: web },
+        { kind: 'text', text: '.' },
+      ],
+    )
   })
 
   it('reads the legacy comma list as several sources', () => {
@@ -111,6 +147,21 @@ describe('citationMarkdown', () => {
     assert.equal(citationChipIndex('#citation-1'), 1)
     assert.equal(citationChipIndex('https://example.com'), undefined)
   })
+
+  it('links web chips to their own index, apart from Library chips', () => {
+    const web = webSource()
+    const segments = citationSegments('A [w1] and B [2.3] and C [w1].', [second, web], {
+      streaming: false,
+    })
+
+    assert.equal(
+      citationMarkdown(segments),
+      'A [cite](#web-citation-0) and B [cite](#citation-0) and C [cite](#web-citation-1).',
+    )
+    assert.equal(webCitationChipIndex('#web-citation-1'), 1)
+    assert.equal(webCitationChipIndex('#citation-1'), undefined)
+    assert.equal(citationChipIndex('#web-citation-0'), undefined)
+  })
 })
 
 describe('citationLabel', () => {
@@ -136,12 +187,16 @@ describe('citationLabel', () => {
 })
 
 describe('needsSourcesCard', () => {
-  it('is true only when a Library source has no ref', () => {
+  it('is true only when a source has no ref', () => {
     const web: ChatSource = { kind: 'web', title: 'Site', url: 'https://example.com', ref: 1 }
 
     assert.equal(needsSourcesCard([second, web]), false)
     assert.equal(needsSourcesCard([library({ ref: undefined, sentence: undefined })]), true)
     assert.equal(needsSourcesCard([web]), false)
+  })
+
+  it('is true for a legacy web source with no ref, which chips cannot show', () => {
+    assert.equal(needsSourcesCard([webSource({ ref: undefined })]), true)
   })
 })
 
@@ -187,7 +242,7 @@ describe('readableText', () => {
   })
 
   it('turns a web marker into the hostname', () => {
-    assert.equal(readableText('Web says [w1].', [], [web]), 'Web says (www.example.go.id).')
+    assert.equal(readableText('Web says [w1].', [], [web]), 'Web says (example.go.id).')
   })
 
   it('removes markers that match no source, with the space before them', () => {

@@ -10,9 +10,11 @@ import {
 export type CitationSegment =
   | { kind: 'text'; text: string }
   | { kind: 'chip'; sources: LibraryChatSource[] }
+  | { kind: 'web'; source: WebChatSource }
 
 const HALF_TYPED_MARKER = /\[[\dw.,\s]*$/
 const CHIP_HREF = /^#citation-(\d+)$/
+const WEB_CHIP_HREF = /^#web-citation-(\d+)$/
 const PASAL = /Pasal\s+(\d+[A-Za-z]?)/g
 const AYAT_IN_HEADING = /ayat\s*\((\d+)\)/i
 const AYAT_AT_QUOTE_START = /^\((\d+)\)/
@@ -30,8 +32,12 @@ const DOCUMENT_TYPES: [RegExp, string][] = [
   [/\bUU\b|Undang-Undang/, 'UU'],
 ]
 
-function hasRef(source: LibraryChatSource) {
+function hasRef(source: ChatSource) {
   return source.ref !== undefined
+}
+
+function isWebSource(source: ChatSource): source is WebChatSource {
+  return source.kind !== 'library'
 }
 
 function addText(segments: CitationSegment[], text: string) {
@@ -59,14 +65,23 @@ function citedSources(bracket: string, library: LibraryChatSource[]) {
   })
 }
 
+function citedWebSourcesOf(bracket: string, web: WebChatSource[]) {
+  return webCitationRefs(bracket).flatMap((ref) => {
+    const source = web.find((candidate) => candidate.ref === ref)
+
+    return source ? [source] : []
+  })
+}
+
 export function citationSegments(
   text: string,
   sources: ChatSource[],
   options: { streaming: boolean },
 ): CitationSegment[] {
   const library = sources.filter((source): source is LibraryChatSource => source.kind === 'library')
+  const web = sources.filter(isWebSource)
 
-  if (!library.some(hasRef)) {
+  if (!sources.some(hasRef)) {
     return [{ kind: 'text', text }]
   }
 
@@ -82,12 +97,6 @@ export function citationSegments(
     addText(segments, visible.slice(cursor, start))
     cursor = end
 
-    if (webCitationRefs(match[0]).length > 0) {
-      addText(segments, match[0])
-      previousEnd = -1
-      continue
-    }
-
     const found = citedSources(match[0], library)
     const last = segments.at(-1)
 
@@ -99,6 +108,10 @@ export function citationSegments(
       }
     } else if (found.length > 0) {
       segments.push({ kind: 'chip', sources: found })
+    }
+
+    for (const source of citedWebSourcesOf(match[0], web)) {
+      segments.push({ kind: 'web', source })
     }
 
     previousEnd = end
@@ -119,13 +132,32 @@ export function citationChipIndex(href: string | undefined) {
   return match ? Number(match[1]) : undefined
 }
 
+export function webCitationHref(index: number) {
+  return `#web-citation-${index}`
+}
+
+export function webCitationChipIndex(href: string | undefined) {
+  const match = WEB_CHIP_HREF.exec(href ?? '')
+
+  return match ? Number(match[1]) : undefined
+}
+
 export function citationMarkdown(segments: CitationSegment[]) {
   let chips = 0
+  let webChips = 0
 
   return segments
     .map((segment) => {
       if (segment.kind === 'text') {
         return segment.text
+      }
+
+      if (segment.kind === 'web') {
+        const link = `[cite](${webCitationHref(webChips)})`
+
+        webChips += 1
+
+        return link
       }
 
       const link = `[cite](${citationHref(chips)})`
@@ -138,7 +170,17 @@ export function citationMarkdown(segments: CitationSegment[]) {
 }
 
 export function needsSourcesCard(sources: ChatSource[]) {
-  return sources.some((source) => source.kind === 'library' && !hasRef(source))
+  return sources.some((source) => !hasRef(source))
+}
+
+export function hostnameOf(url: string) {
+  try {
+    const hostname = new URL(url).hostname.replace(/^www\./, '')
+
+    return hostname || url
+  } catch {
+    return url
+  }
 }
 
 export function documentTypeOf(title: string) {
@@ -218,7 +260,7 @@ function readableRun(
 
   return [
     ...new Set(library.map(readableLibraryCitation)),
-    ...new Set(web.map((source) => new URL(source.url).hostname)),
+    ...new Set(web.map((source) => hostnameOf(source.url))),
   ]
 }
 

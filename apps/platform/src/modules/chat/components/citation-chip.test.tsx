@@ -2,8 +2,8 @@ import '../../../lib/test-dom'
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { LibraryChatSource } from '@plano/shared'
-import { CitationChip, CitationPopoverGroup } from './citation-chip'
+import type { LibraryChatSource, WebChatSource } from '@plano/shared'
+import { CitationChip, CitationPopoverGroup, WebCitationChip } from './citation-chip'
 
 const rdtr: LibraryChatSource = {
   kind: 'library',
@@ -27,6 +27,23 @@ const wholePassage: LibraryChatSource = {
   quote: 'Whole Passage text.',
   ref: 1,
   sentence: undefined,
+}
+
+const web: WebChatSource = {
+  kind: 'web',
+  title: 'Peta RTRW Surabaya 2024',
+  url: 'https://www.example.go.id/rtrw?lang=id',
+  ref: 1,
+}
+
+function renderWebChip(source: WebChatSource) {
+  return render(
+    <CitationPopoverGroup>
+      <p>
+        Claim <WebCitationChip source={source} />
+      </p>
+    </CitationPopoverGroup>,
+  )
 }
 
 function renderChip(sources: LibraryChatSource[]) {
@@ -116,5 +133,40 @@ describe('CitationChip', () => {
     fireEvent.click(screen.getByRole('button', { name: /❝ 1/ }))
     assert.match(screen.getByRole('dialog').textContent ?? '', /Whole Passage text\./)
     assert.equal(screen.getByRole('dialog').textContent?.includes('KDB'), false)
+  })
+})
+
+describe('WebCitationChip', () => {
+  afterEach(cleanup)
+
+  it('renders a link to the page with the hostname as its label', () => {
+    renderWebChip(web)
+
+    const link = screen.getByRole('link', { name: /example\.go\.id/ })
+    assert.equal(link.getAttribute('href'), 'https://www.example.go.id/rtrw?lang=id')
+    assert.equal(link.getAttribute('target'), '_blank')
+    assert.equal(link.getAttribute('rel'), 'noopener noreferrer')
+    assert.equal(link.textContent?.includes('www.'), false)
+  })
+
+  it('shows the page title and hostname in a popover on hover', async () => {
+    renderWebChip(web)
+
+    fireEvent.pointerOver(screen.getByRole('link'), { pointerType: 'mouse' })
+    await waitFor(() => assert.ok(screen.getByRole('dialog')))
+
+    const dialog = screen.getByRole('dialog')
+    assert.match(dialog.textContent ?? '', /Peta RTRW Surabaya 2024/)
+    assert.match(dialog.textContent ?? '', /example\.go\.id/)
+  })
+
+  it('renders no link for an unsafe or missing URL, and labels it with the title', () => {
+    for (const url of ['javascript:alert(1)', '']) {
+      const { unmount } = renderWebChip({ ...web, url, title: 'Halaman tidak aman' })
+
+      assert.equal(screen.queryByRole('link'), null)
+      assert.ok(screen.getByText('Halaman tidak aman'))
+      unmount()
+    }
   })
 })
