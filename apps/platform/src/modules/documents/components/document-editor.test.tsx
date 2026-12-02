@@ -197,3 +197,21 @@ describe('DocumentEditor external append', () => {
     assert.equal(editor().getMarkdown().trimEnd(), 'First paragraph.\n\n## Added')
   })
 })
+
+describe('DocumentEditor export', () => {
+  afterEach(cleanup)
+
+  it('offers Word and Markdown export from the document header', () => {
+    renderEditor({ content: 'Body text.' })
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Export' }), {
+      button: 0,
+      ctrlKey: false,
+    })
+
+    assert.deepEqual(
+      screen.getAllByRole('menuitem').map((item) => item.textContent),
+      ['Word (.docx)', 'Markdown (.md)'],
+    )
+  })
+})
