@@ -1,6 +1,6 @@
 # 0049 — Workspace layout owns the documents fetch; AI Chat loads lazily
 
-Status: accepted (extends 0018 and 0043)
+Status: accepted (extends product 0018 and 0043)
 Date: 2026-12-02
 
 ## Context
@@ -12,7 +12,7 @@ Date: 2026-12-02
 - The `/` loader does no network. It reads the last opened id from per-user storage and redirects to that document. Without one, it redirects to a blank `/document`. Both redirects carry the location state from `landingVisit()`.
 - A landing visit whose document is not found redirects quietly to `/document` with the same state. A visit without that state still shows "Document not found" (product 0018).
 - The workspace layout owns the only `GET /api/documents` (`useDocumentsList`). When a landing visit reaches a blank `/document`, the layout replaces it with `resolveLanding(...)` once the list loads.
-- AI Chat (`modules/chat/components/ai-chat-panel.tsx`) loads through `React.lazy` from the layout. The layout passes the active document, the library documents, and a mention request for "Add to chat". The chat owns its session and threads.
+- AI Chat (`routes/_authenticated/-ai-chat-panel.tsx`) loads through `React.lazy` from the layout. The layout passes the active document, the library documents, and a mention request for "Add to chat". The chat owns its session and threads.
 
 ## Consequences
 

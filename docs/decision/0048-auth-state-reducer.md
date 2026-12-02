@@ -17,15 +17,16 @@ Auth state was spread over `useSession`'s `isPending`, a `sessionResolved` latch
   - `expired`: the session ended while the app was open.
 - Events: `sessionFound`, `sessionMissing`, `sessionFailed`, `retryRequested`, `signedIn`, `signedOut`, `unauthorized`. An event that does not apply to the current state returns the same state object.
 - Transitions:
-  - `unknown`: found → `authenticated`; missing → `anonymous`; failed → next attempt, or `unreachable` after the last delay in `AUTH_CHECK_DELAYS_MS` (about 5 s).
+  - `unknown`: found → `authenticated`; missing → `anonymous`; failed or unauthorized (a 401) → next attempt, or `unreachable` after the last delay in `AUTH_CHECK_DELAYS_MS` (about 5 s).
   - Only a successful "no session" response yields `anonymous`. A failed check never does.
   - `authenticated`: missing or unauthorized → `expired`; failed → unchanged; found for a different user → `expired`.
   - `anonymous` and `expired`: signed in or found → `authenticated`. `authenticated` and `expired`: signed out → `anonymous`.
-- `AuthProvider` runs the boot check with `authClient.getSession()` on the delays above. It dispatches sign-in and sign-up results as `signedIn`, and sign-out as `signedOut` even when the server call fails (decision 0037). After boot it also feeds `authClient.useSession()` results (focus refetch, better-auth's cross-tab sign-out broadcast) into the reducer as found, missing, or unauthorized; network errors are ignored. better-auth does not broadcast sign-in, so a tab that signs in posts on the `plano.auth.signed-in` BroadcastChannel and other tabs refetch. Sign-out must not pass `disableSignal`, or better-auth skips its broadcast.
-- Each transition is committed synchronously with `flushSync`. A route guard or `router.invalidate()` that runs right after a transition therefore sees the new status.
+- The boot check is better-auth's own get-session. `client.ts` mounts the session atom, which sends that request on the next tick, before React renders. `AuthProvider` reads the result through `authClient.useSession()`, and `sessionEventOf` (`state.ts`) turns it into an event only once the fetch completes. better-auth clears `error` and keeps the old `data` when a refetch starts (`session-atom.mjs`), so a refetch in progress yields no event, and an expired Analyst cannot be found by a stale user. A 401 is `unauthorized`, any other error is `sessionFailed`.
+- Retries (`AUTH_CHECK_DELAYS_MS[1…]`) and Retry call `refetch()` on the same atom. After boot the same results carry focus refetches and better-auth's cross-tab sign-out broadcast.
+- `AuthProvider` dispatches sign-in and sign-up results as `signedIn`, and sign-out as `signedOut` even when the server call fails (decision 0037). The sign-in path still uses `authClient.getSession()` once to adopt the new session. better-auth does not broadcast sign-in, so a tab that signs in posts on the `plano.auth.signed-in` BroadcastChannel and other tabs refetch. Sign-out must not pass `disableSignal`, or better-auth skips its broadcast.
+- Sign-in, sign-out and expiry commit with `flushSync`, so a route guard or `router.invalidate()` that runs right after them sees the new status. Boot and background results are plain dispatches.
 - `main.tsx` shows a spinner while `unknown`, and the full-screen "Can’t reach Plano" state with Retry while `unreachable`. It mounts the router otherwise, and it keeps the router mounted after `expired`, so the guards can redirect.
-- The auth context exposes `status`, `isAuthenticated`, `user`, `session`, `signIn`, `signUp`, `signOut`, `expire()` and `retry()`. `isLoading` and `clearSession` are removed.
-
+- The auth context exposes `status`, `isAuthenticated`, `user`, `userId`, `session`, `signIn`, `signUp`, `signOut`, `expire()` and `retry()`. `isLoading` and `clearSession` are removed.
 - `useSessionExpiry` calls `router.invalidate()` whenever the status enters `authenticated` or `expired` after boot, so the guards run again for changes the Analyst didn't trigger. A 401 only calls `expire()`; the `_authenticated` guard redirects an `expired` Analyst to `/signin?notice=expired&redirect=…`.
 - Entering `expired` does not clear per-user storage. Only an explicit sign-out clears it.
 
@@ -34,5 +35,5 @@ Auth state was spread over `useSession`'s `isPending`, a `sessionResolved` latch
 - A boot-time failure can only become a spinner or Retry, never the sign-in form.
 - The reducer holds the only auth state. New background sources (for example a `useSession` subscription) feed the same events.
 - A sign-out or sign-in in another tab reaches this tab on its next session refetch (broadcast or focus). A 401 always sends the Analyst to sign-in.
-- `useSession` issues its own get-session at boot alongside the boot check.
+- The app sends one get-session at boot, from the mounted session atom. The boot check and `useSession` no longer each send one.
 - `isLoading`, `clearSession`, and the `sessionResolved` latch from decision 0032 are gone. Decision 0032 is otherwise unchanged.
