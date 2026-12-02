@@ -21,6 +21,7 @@ function makePassage(passageId: string, quote: string): SearchLibraryPassage {
     pageEnd: 10,
     heading: 'Pasal 3',
     quote,
+    sentences: [],
     score: 0.9,
   }
 }

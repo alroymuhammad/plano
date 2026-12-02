@@ -10,6 +10,7 @@ import type {
 import { getEmbeddingModel } from '../../utils/embedding'
 import { quoteFromPassageText } from '../../utils/passage-enrichment'
 import { ensurePassageStore } from '../../utils/qdrant'
+import { numberSentences } from './sentences'
 
 export const LIBRARY_SEARCH_UNAVAILABLE_RESULT: SearchLibraryError = {
   error: 'LIBRARY_SEARCH_UNAVAILABLE',
@@ -104,6 +105,8 @@ function toPassage({
 > {
   if (!metadata) throw new Error(`Passage ${id} has no payload in Qdrant`)
 
+  const quote = quoteFromPassageText(document.text, metadata)
+
   return {
     passageId: id,
     document: {
@@ -116,7 +119,8 @@ function toPassage({
     pageStart: metadata.pageStart,
     pageEnd: metadata.pageEnd,
     heading: metadata.heading,
-    quote: quoteFromPassageText(document.text, metadata),
+    quote,
+    sentences: numberSentences(quote),
     score,
   }
 }

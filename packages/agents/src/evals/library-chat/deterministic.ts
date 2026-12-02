@@ -1,8 +1,9 @@
 import { EvalOutcome } from '@anvia/core/evals'
 import {
-  citationRefs,
+  citationMarkers,
   citedLibrarySources,
-  type LibraryChatSource,
+  type CitationMarker,
+  type RetrievedLibrarySource,
   parseLibraryPassageSource,
 } from '@plano/shared'
 import type { SearchLibraryPassage } from '../../types'
@@ -10,6 +11,7 @@ import { evalTypes, type LibraryChatRun, type ReplyLanguage } from './cases'
 import { FIXTURE_DOCUMENTS, type FixtureSpec } from './fixture'
 
 const QUOTED_SPAN_PATTERN = /"([^"]+)"|“([^”]+)”/g
+const WEB_MARKER_PATTERN = /\[w\d+\]/
 
 export function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
@@ -372,13 +374,34 @@ export const replyLanguage = evalTypes.defineMetric({
 })
 
 export function countLibraryCitations(run: LibraryChatRun): number {
-  const retrieved = retrievedPassages(run).flatMap((passage): LibraryChatSource[] => {
+  const retrieved = retrievedPassages(run).flatMap((passage): RetrievedLibrarySource[] => {
     const source = parseLibraryPassageSource(passage)
 
     return source ? [source] : []
   })
 
   return citedLibrarySources(run.answer, retrieved).length
+}
+
+function markerIsRetrieved(marker: CitationMarker, passages: SearchLibraryPassage[]): boolean {
+  const passage = passages.find((candidate) => candidate.ref === marker.ref)
+
+  if (!passage) {
+    return false
+  }
+
+  return (
+    marker.sentence === undefined ||
+    passage.sentences.some((sentence) => sentence.index === marker.sentence)
+  )
+}
+
+function formatMarker({ ref, sentence }: CitationMarker): string {
+  return sentence === undefined ? `[${ref}]` : `[${ref}.${sentence}]`
+}
+
+function hasCitationMarker(paragraph: string): boolean {
+  return citationMarkers(paragraph).length > 0 || WEB_MARKER_PATTERN.test(paragraph)
 }
 
 function quotesRetrievedText(paragraph: string, passageTexts: string[]): boolean {
@@ -397,16 +420,17 @@ export const citedIdsValid = evalTypes.defineMetric({
     }
 
     const passages = retrievedPassages(output)
-    const retrievedRefs = new Set(passages.map((passage) => passage.ref))
     const passageTexts = passages.map((passage) =>
       normalizeWhitespace(`${passage.heading} ${passage.quote}`),
     )
     const problems: string[] = []
-    const unknown = citationRefs(output.answer).filter((ref) => !retrievedRefs.has(ref))
+    const unknown = citationMarkers(output.answer).filter(
+      (marker) => !markerIsRetrieved(marker, passages),
+    )
 
     if (unknown.length > 0) {
       problems.push(
-        `markers with no retrieved Passage: ${unknown.map((ref) => `[${ref}]`).join(' ')}`,
+        `markers with no retrieved Passage or sentence: ${unknown.map(formatMarker).join(' ')}`,
       )
     }
 
@@ -414,7 +438,7 @@ export const citedIdsValid = evalTypes.defineMetric({
       .split(/\n\s*\n/)
       .filter(
         (paragraph) =>
-          citationRefs(paragraph).length === 0 && quotesRetrievedText(paragraph, passageTexts),
+          !hasCitationMarker(paragraph) && quotesRetrievedText(paragraph, passageTexts),
       )
 
     if (unmarked.length > 0) {

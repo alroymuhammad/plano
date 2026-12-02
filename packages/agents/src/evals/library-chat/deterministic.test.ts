@@ -37,6 +37,7 @@ function makePassage(overrides: Partial<SearchLibraryPassage> = {}): SearchLibra
     heading: 'Pasal 3',
     quote:
       '(3) Terhadap pembangunan bangunan penunjang dapat\ndikecualikan dari ketentuan GSB yang tercantum pada\nKRK/rencana tapak, berupa:\na. pos keamanan;\nb. bangunan Anjungan Tunai Mandiri (ATM);',
+    sentences: [],
     score: 0.9,
     ...overrides,
   }
@@ -624,6 +625,25 @@ describe('library-chat deterministic metrics', () => {
       assert.equal(outcome.score, 1)
     })
 
+    it('counts a sentence marker and a whole-Passage marker of the same Passage separately', async () => {
+      const sentenced = makePassage({
+        passageId: `${PERWALI_DOC_ID}:4`,
+        ref: 4,
+        sentences: [
+          { index: 1, text: 'alpha' },
+          { index: 2, text: 'beta' },
+        ],
+      })
+      const output = makeRun({
+        answer: 'Satu [4.2]. Dua [4.2][4]. Tiga [4.1][9.1].',
+        searchCalls: [...searchCalls, { query: 'c', passages: [sentenced] }],
+      })
+
+      const outcome = await citationsPerAnswer.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.score, 3)
+    })
+
     it('is zero for an answer without markers, however much was retrieved', async () => {
       const outcome = await citationsPerAnswer.evaluate(
         metricArgs(testCase, makeRun({ answer: 'Tidak ada di Library.', searchCalls })),
@@ -656,6 +676,49 @@ describe('library-chat deterministic metrics', () => {
 
       assert.equal(outcome.outcome, 'fail')
       assert.match(outcome.comment ?? '', /\[2\]/)
+    })
+
+    it('passes when a sentence marker names a sentence of a retrieved Passage', async () => {
+      const passage = makePassage({
+        sentences: [
+          { index: 1, text: 'Pasal 3' },
+          { index: 2, text: 'Bangunan penunjang dapat dikecualikan dari GSB.' },
+        ],
+      })
+      const output = makeRun({
+        answer: 'Bangunan penunjang dikecualikan dari GSB [1.2].',
+        searchCalls: [{ query: 'gsb', passages: [passage] }],
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'pass')
+    })
+
+    it('fails on a sentence marker for a sentence the Passage does not have', async () => {
+      const passage = makePassage({
+        sentences: [{ index: 1, text: 'Pasal 3' }],
+      })
+      const output = makeRun({
+        answer: 'Bangunan penunjang dikecualikan dari GSB [1.2].',
+        searchCalls: [{ query: 'gsb', passages: [passage] }],
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'fail')
+      assert.match(outcome.comment ?? '', /\[1\.2\]/)
+    })
+
+    it('does not count a paragraph cited only with a web marker as missing a citation', async () => {
+      const output = makeRun({
+        answer: `Pasal 3: ${quote} [w1].\n\nKetentuan lain [w3][w1].`,
+        searchCalls,
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'pass')
     })
 
     it('fails on a quoted claim from a retrieved Passage with no marker in its paragraph', async () => {

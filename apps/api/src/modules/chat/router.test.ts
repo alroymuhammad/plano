@@ -276,15 +276,18 @@ describe('chat router', () => {
             title: 'Perda Surabaya 3/2025',
             url: 'https://jdih.surabaya.go.id/perda-3-2025',
             snippet: 'Rencana Tata Ruang Wilayah Kota Surabaya.',
+            ref: 1,
           },
           {
             title: 'BPK Peraturan',
             url: 'https://peraturan.bpk.go.id/Details/12345',
+            ref: 2,
           },
           {
             title: 'Unsafe Link',
             url: 'javascript:alert(1)',
             snippet: 'Should be filtered out',
+            ref: 3,
           },
         ],
       }
@@ -295,6 +298,7 @@ describe('chat router', () => {
             title: 'Perda Surabaya 3/2025 duplicate',
             url: 'https://jdih.surabaya.go.id/perda-3-2025',
             snippet: 'Duplicate URL should not be repeated.',
+            ref: 1,
           },
         ],
       }
@@ -320,11 +324,15 @@ describe('chat router', () => {
           result: JSON.stringify(secondResult),
           output: { type: 'json', value: secondResult },
         } as AgentEvent
-        yield { type: 'text_delta', turn: 2, delta: 'Berdasarkan Perda 3/2025.' } as AgentEvent
+        yield {
+          type: 'text_delta',
+          turn: 2,
+          delta: 'Berdasarkan Perda 3/2025 [w1][w2].',
+        } as AgentEvent
         yield {
           type: 'response',
-          text: 'Berdasarkan Perda 3/2025.',
-          output: 'Berdasarkan Perda 3/2025.',
+          text: 'Berdasarkan Perda 3/2025 [w1][w2].',
+          output: 'Berdasarkan Perda 3/2025 [w1][w2].',
           usage: {
             inputTokens: 1,
             outputTokens: 1,
@@ -341,11 +349,13 @@ describe('chat router', () => {
           title: 'Perda Surabaya 3/2025',
           url: 'https://jdih.surabaya.go.id/perda-3-2025',
           snippet: 'Rencana Tata Ruang Wilayah Kota Surabaya.',
+          ref: 1,
         },
         {
           kind: 'web',
           title: 'BPK Peraturan',
           url: 'https://peraturan.bpk.go.id/Details/12345',
+          ref: 2,
         },
       ]
 
@@ -1166,7 +1176,7 @@ describe('chat router', () => {
   it('saves only the cited Library Citations, in first-use order and deduplicated, before web sources', () =>
     withAnalyst(async (analyst) => {
       const run = citingAgent(
-        'KDB maksimal 60% [3]. Berlaku untuk zona perumahan [1][3]. Lihat juga [9].',
+        'KDB maksimal 60% [3]. Berlaku untuk zona perumahan [1][3]. Lihat juga [9]. Sumber web [w1].',
         [
           {
             toolName: 'searchLibrary',
@@ -1188,6 +1198,7 @@ describe('chat router', () => {
                   title: 'JDIH Surabaya',
                   url: 'https://jdih.surabaya.go.id/perda-3-2025',
                   snippet: 'Ringkasan Perda 3/2025.',
+                  ref: 1,
                 },
               ],
             },
@@ -1202,6 +1213,7 @@ describe('chat router', () => {
           title: 'JDIH Surabaya',
           url: 'https://jdih.surabaya.go.id/perda-3-2025',
           snippet: 'Ringkasan Perda 3/2025.',
+          ref: 1,
         },
       ]
 
@@ -1215,6 +1227,89 @@ describe('chat router', () => {
       assert.deepEqual(sources.streamed, expectedSources)
       assert.deepEqual(sources.saved, expectedSources)
       assert.deepEqual(sources.reloaded, expectedSources)
+    }))
+
+  it('saves only the cited web sources, in first-use order, with mixed Library and web markers', () =>
+    withAnalyst(async (analyst) => {
+      const web = (ref: number, letter: string) => ({
+        title: `Source ${letter}`,
+        url: `https://${letter.toLowerCase()}.example`,
+        ref,
+      })
+      const run = citingAgent('Ringkasan [w2]. KDB 60% [1][w3, w1]. Lihat [w9].', [
+        {
+          toolName: 'searchLibrary',
+          value: [libraryPassage(1, 12, 'Zona perumahan.')],
+        },
+        {
+          toolName: 'webSearch',
+          value: {
+            text: 'Web results',
+            sources: [web(1, 'A'), web(2, 'B'), web(3, 'C'), web(4, 'D')],
+          },
+        },
+      ])
+      const expectedSources = [
+        libraryCitation(1, 12, 'Zona perumahan.'),
+        { kind: 'web', title: 'Source B', url: 'https://b.example', ref: 2 },
+        { kind: 'web', title: 'Source C', url: 'https://c.example', ref: 3 },
+        { kind: 'web', title: 'Source A', url: 'https://a.example', ref: 1 },
+      ]
+
+      const sources = await savedSourcesOf(analyst, run)
+
+      assert.deepEqual(sources.streamed, expectedSources)
+      assert.deepEqual(sources.saved, expectedSources)
+      assert.deepEqual(sources.reloaded, expectedSources)
+    }))
+
+  it('streams and saves the cited sentence for [ref.n] and the whole Passage for [ref] in first-use order, dropping unknown refs', () =>
+    withAnalyst(async (analyst) => {
+      const sentenced = (ref: number, page: number, sentences: string[]) => ({
+        ...libraryPassage(ref, page, sentences.join(' ')),
+        sentences: sentences.map((text, index) => ({ index: index + 1, text })),
+      })
+      const run = citingAgent(
+        'Zona perumahan [1.2]. KDB 60% [3]. Ulang [1.2][3]. Lain hal [1, 4]. Tidak ada [1.5][9.1].',
+        [
+          {
+            toolName: 'searchLibrary',
+            value: [
+              sentenced(1, 12, ['Zona perumahan.', 'Berlaku untuk perumahan.']),
+              sentenced(3, 18, ['Lain hal.', 'KDB 60%.']),
+            ],
+          },
+        ],
+      )
+      const expectedSources = [
+        { ...libraryCitation(1, 12, 'Berlaku untuk perumahan.'), sentence: 2 },
+        libraryCitation(3, 18, 'Lain hal. KDB 60%.'),
+        libraryCitation(1, 12, 'Zona perumahan. Berlaku untuk perumahan.'),
+      ]
+
+      const sources = await savedSourcesOf(analyst, run)
+
+      assert.deepEqual(sources.streamed, expectedSources)
+      assert.deepEqual(sources.saved, expectedSources)
+      assert.deepEqual(sources.reloaded, expectedSources)
+    }))
+
+  it('saves no web sources when webSearch ran but the answer cites none of them', () =>
+    withAnalyst(async (analyst) => {
+      const run = citingAgent('KDB dijawab dari pengetahuan umum.', [
+        {
+          toolName: 'webSearch',
+          value: {
+            text: 'Web results',
+            sources: [{ title: 'Source A', url: 'https://a.example', ref: 1 }],
+          },
+        },
+      ])
+
+      const sources = await savedSourcesOf(analyst, run)
+
+      assert.equal(sources.streamed, undefined)
+      assert.equal(sources.saved, null)
     }))
 
   it('saves no Library Citations for an answer without markers or with only unretrieved ones', () =>
