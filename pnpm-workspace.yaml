@@ -15,4 +15,3 @@ minimumReleaseAgeExclude:
   - '@anvia/react@1.3.0'
   - '@anvia/graph@1.3.0'
   - '@anvia/server@1.5.1'
-  - '@anvia/studio@1.5.2'
