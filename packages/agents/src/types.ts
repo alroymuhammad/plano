@@ -1,7 +1,9 @@
 import type { AgentPrompt, AnyTool, MemoryCompactor, MemoryScope, MemoryStore } from '@anvia/core'
 import type { EmbeddingModel } from '@anvia/core/embeddings'
+import type { McpServer } from '@anvia/core/mcp'
 import type { AgentObservabilityOptions } from '@anvia/core/observability'
 import type { PipelineObservabilityOptions } from '@anvia/core/pipeline'
+import type { McpClientTransport } from '@anvia/mcp'
 import type { LibraryStore } from '@plano/db'
 import { z } from 'zod'
 import type { PASSAGE_TOPICS } from './workflows/ingest-document/constants'
@@ -10,6 +12,7 @@ export type RunAgentOptions = {
   prompt: AgentPrompt
   instructions?: string
   tools?: AnyTool[]
+  mcpServers?: readonly McpServer[]
   modelId?: string
   memory?: MemoryStore
   session?: MemoryScope
@@ -37,6 +40,19 @@ export type WebSearchSource = {
 export type WebSearchResult = {
   text: string
   sources: WebSearchSource[]
+}
+
+export type TavilyMcpOptions = {
+  apiKey?: string
+  url?: string
+  maxCalls?: number
+  signal?: AbortSignal
+  transport?: McpClientTransport
+}
+
+export type TavilyMcpConnection = {
+  server: McpServer
+  close: () => Promise<void>
 }
 
 export type ChatToolOptions = {

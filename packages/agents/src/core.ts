@@ -45,6 +45,7 @@ export function runAgent({
   prompt,
   instructions = BASE_INSTRUCTION,
   tools = createChatTools(),
+  mcpServers,
   modelId,
   memory,
   session,
@@ -57,6 +58,7 @@ export function runAgent({
     model: getModel(modelId),
     instructions,
     tools,
+    mcpServers,
     memory: memory && {
       store: memory,
       savePolicy: 'run',

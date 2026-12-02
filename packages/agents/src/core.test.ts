@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, it, type TestContext } from 'node:test'
 import { createTool, type MemoryCompactorInput } from '@anvia/core'
+import type { McpServer, McpTool } from '@anvia/core/mcp'
+import { ToolOutput } from '@anvia/core/tool'
 import { createDb, createMemoryStore } from '@plano/db'
 import { z } from 'zod'
 import { DEFAULT_COMPACTION, runAgent } from './core'
@@ -9,6 +11,7 @@ import { DEFAULT_COMPACTION, runAgent } from './core'
 type Reply = { text: string } | { tool: string; input: object }
 type Request = {
   messages: { role: string; content: unknown }[]
+  tools?: { type: string; function: { name: string } }[]
   max_tokens?: number
   stream?: boolean
 }
@@ -248,5 +251,70 @@ describe('runAgent compaction', () => {
 
     assert.ok(overrideCompactionRequests.length > 0, 'never compacted with overridden maxTokens')
     assert.equal(overrideCompactionRequests[0].max_tokens, 2_048)
+  })
+})
+
+describe('runAgent mcpServers', () => {
+  const savedEnv = {
+    GATEWAY_API_KEY: process.env.GATEWAY_API_KEY,
+    GATEWAY_BASE_URL: process.env.GATEWAY_BASE_URL,
+  }
+
+  before(() => {
+    process.env.GATEWAY_API_KEY = 'test-gateway-key'
+    process.env.GATEWAY_BASE_URL = 'https://gateway.example.test/v1'
+  })
+
+  after(() => {
+    Object.assign(process.env, savedEnv)
+  })
+
+  it('exposes MCP server tools to the model and executes an MCP tool call', async (t) => {
+    const toolCalls: unknown[] = []
+    const mcpTool: McpTool = {
+      name: 'tavily_search',
+      mcp: { serverName: 'tavily', remoteName: 'tavily_search' },
+      definition: () => ({
+        name: 'tavily_search',
+        description: 'Search the public web.',
+        parameters: {
+          type: 'object',
+          properties: { query: { type: 'string' } },
+          required: ['query'],
+        },
+      }),
+      parseInput: (args) => args,
+      call: async (args) => {
+        toolCalls.push(args)
+        return ToolOutput.content([
+          { type: 'text', text: 'Perda Kota Surabaya Nomor 3 Tahun 2025 tentang RTRW' },
+        ])
+      },
+    }
+    const mcpServer: McpServer = {
+      name: 'tavily',
+      tools: [mcpTool],
+    }
+    const requests = mockGateway(t, [
+      { tool: 'tavily_search', input: { query: 'RTRW Kota Surabaya' } },
+      { text: 'Ditemukan Perda Kota Surabaya Nomor 3 Tahun 2025.' },
+    ])
+
+    const text = await runAgent({
+      prompt: 'Cari RTRW Kota Surabaya',
+      tools: [],
+      mcpServers: [mcpServer],
+    }).text
+
+    assert.equal(text, 'Ditemukan Perda Kota Surabaya Nomor 3 Tahun 2025.')
+    assert.deepEqual(toolCalls, [{ query: 'RTRW Kota Surabaya' }])
+    assert.deepEqual(
+      requests[0].tools?.map((tool) => tool.function.name),
+      ['tavily_search'],
+    )
+    assert.match(
+      JSON.stringify(requests[1].messages),
+      /Perda Kota Surabaya Nomor 3 Tahun 2025 tentang RTRW/,
+    )
   })
 })
