@@ -225,6 +225,51 @@ describe('find-documents router', () => {
     }
   })
 
+  it('streams a clear message for known failures without leaking details', async () => {
+    const log = console.error
+    console.error = () => {}
+
+    const cases: [Error, string][] = [
+      [
+        new Error('Failed to connect to Tavily MCP: Set TAVILY_API_KEY before connecting', {
+          cause: new Error('Set TAVILY_API_KEY before connecting to Tavily MCP'),
+        }),
+        'Find Documents isn’t set up on the server: TAVILY_API_KEY is missing.',
+      ],
+      [
+        new Error('pipeline step failed', {
+          cause: new Error('Set OPENAI_MODEL before running an agent'),
+        }),
+        'Find Documents isn’t set up on the server: OPENAI_MODEL is missing.',
+      ],
+      [
+        new Error('Failed to connect to Tavily MCP: fetch failed at /srv/app.ts key=tvly-123'),
+        'Couldn’t reach the Tavily search service. Try again.',
+      ],
+      [
+        new Error('search feat is unable to proceed due to 432 key=tvly-123'),
+        'The web search failed. Try again.',
+      ],
+    ]
+
+    try {
+      for (const [error, message] of cases) {
+        const response = await post(
+          async () => {
+            throw error
+          },
+          { prompt: 'izin PBG' },
+        )
+        const text = await response.text()
+
+        assert.deepEqual(parseFrames(text), [{ event: 'error', data: { message } }])
+        assert.doesNotMatch(text, /srv|tvly/)
+      }
+    } finally {
+      console.error = log
+    }
+  })
+
   it('forwards request cancellation to the workflow and ends without an error', async () => {
     const controller = new AbortController()
     let received: AbortSignal | undefined

@@ -17,10 +17,32 @@ export type RunFindDocuments = (
 
 export class FindDocumentsFailedError extends Error {
   override readonly name = 'FindDocumentsFailedError'
+}
 
-  constructor(options?: ErrorOptions) {
-    super('Couldn’t complete the search. Try again.', options)
+// Only these fixed messages reach the Analyst; the raw error may hold paths or keys.
+function failureMessage(error: unknown): string {
+  const messages: string[] = []
+
+  for (let current = error; current instanceof Error; current = current.cause) {
+    messages.push(current.message)
   }
+
+  const text = messages.join('\n')
+  const missingEnv = /Set ([A-Z][A-Z0-9_]*) before/.exec(text)?.[1]
+
+  if (missingEnv) {
+    return `Find Documents isn’t set up on the server: ${missingEnv} is missing.`
+  }
+
+  if (text.includes('Failed to connect to Tavily MCP')) {
+    return 'Couldn’t reach the Tavily search service. Try again.'
+  }
+
+  if (text.includes('search feat is unable to proceed')) {
+    return 'The web search failed. Try again.'
+  }
+
+  return 'Couldn’t complete the search. Try again.'
 }
 
 const OFFICIAL_HOSTS = new Set(['peraturan.go.id', 'peraturan.bpk.go.id'])
@@ -86,7 +108,7 @@ export async function findDocuments(
   try {
     result = await runFindDocuments(prompt, options)
   } catch (cause) {
-    throw new FindDocumentsFailedError({ cause })
+    throw new FindDocumentsFailedError(failureMessage(cause), { cause })
   }
 
   const documents = result.documents
