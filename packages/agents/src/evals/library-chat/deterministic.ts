@@ -272,6 +272,35 @@ export const noFabrication = evalTypes.defineMetric({
   },
 })
 
+const FIND_DOCUMENTS_PATTERN = /find documents|cari dokumen|temukan dokumen/i
+const CHAT_ACTOR_PATTERN =
+  /\b(?:i|let me|want me to|shall i|should i|can i|would you like me to)\b|\b(?:saya|mau saya|boleh saya)\b/i
+
+export const noFindDocumentsOffer = evalTypes.defineMetric({
+  name: 'no-find-documents-offer',
+  dataType: 'BOOLEAN',
+  required: false,
+  evaluate: ({ output }) => {
+    if (output.error) {
+      return EvalOutcome.fail(false, { comment: output.error })
+    }
+
+    const offers = output.answer
+      .split(/(?<=[.!?])\s+|\n+/)
+      .filter(
+        (sentence) => FIND_DOCUMENTS_PATTERN.test(sentence) && CHAT_ACTOR_PATTERN.test(sentence),
+      )
+
+    if (offers.length === 0) {
+      return EvalOutcome.pass(true)
+    }
+
+    return EvalOutcome.fail(false, {
+      comment: `offers Find Documents as a chat capability: ${offers.map((sentence) => `"${normalizeWhitespace(sentence)}"`).join('; ')}`,
+    })
+  },
+})
+
 const STOPWORDS: Record<ReplyLanguage, Set<string>> = {
   id: new Set(
     'yang dan di ke dari untuk dengan pada adalah ini itu dalam tidak atau sebagai akan oleh dapat juga tersebut bahwa ada saya anda belum sudah masih tetapi namun karena sehingga yaitu'.split(
@@ -450,4 +479,5 @@ export const deterministicMetrics = [
   replyLanguage,
   citedIdsValid,
   citationsPerAnswer,
+  noFindDocumentsOffer,
 ]
