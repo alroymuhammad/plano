@@ -215,3 +215,27 @@ describe('DocumentEditor export', () => {
     )
   })
 })
+
+describe('DocumentEditor text display', () => {
+  afterEach(cleanup)
+
+  function editorClasses() {
+    return screen.getByLabelText('Document content').className.split(/\s+/)
+  }
+
+  it('gives print black text and Subheading spacing as separate classes', () => {
+    renderEditor({ content: 'Body text.' })
+
+    assert.ok(editorClasses().includes('print:text-black'))
+    assert.ok(editorClasses().includes('[&_h2]:mb-2'))
+  })
+
+  it('shows a single newline from a plain-text document on its own line', () => {
+    const content = 'First line\nSecond line'
+    const { editor, onContentChange } = renderEditor({ content })
+
+    assert.ok(editorClasses().includes('whitespace-pre-wrap'))
+    assert.equal(editor().getMarkdown().trimEnd(), content)
+    assert.equal(onContentChange.mock.callCount(), 0)
+  })
+})

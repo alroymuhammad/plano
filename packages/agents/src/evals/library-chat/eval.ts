@@ -2,12 +2,18 @@ import { execFileSync } from 'node:child_process'
 import { defineEvalSuite, runEvalCli } from '@anvia/core/evals'
 import { createDb, createLibraryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
+import { libraryQuote } from '@plano/shared'
 import { runAgent } from '../../core'
 import { BASE_INSTRUCTION, buildMentionedLibraryDocumentsBlock } from '../../instruction'
 import { SEARCH_LIBRARY_TOOL_NAME } from '../../tools/search-library'
 import { LIBRARY_SEARCH_UNAVAILABLE_RESULT } from '../../tools/search-library/service'
 import { createChatTools } from '../../tools/tools'
-import type { LibraryScope, MentionedLibraryDocument, SearchLibraryPassage } from '../../types'
+import type {
+  LibraryScope,
+  MentionedLibraryDocument,
+  SearchLibraryPassage,
+  SearchLibraryToolPassage,
+} from '../../types'
 import { DEFAULT_MODEL, JUDGE_MODEL } from '../../utils/model'
 import {
   CASE_SET_VERSION,
@@ -70,7 +76,7 @@ function parseSearchArgs(rawArgs: string): { query: string; documentIds?: string
   }
 }
 
-function isPassage(value: unknown): value is SearchLibraryPassage {
+function isPassage(value: unknown): value is SearchLibraryToolPassage {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -78,8 +84,12 @@ function isPassage(value: unknown): value is SearchLibraryPassage {
     'document' in value &&
     'pageStart' in value &&
     'pageEnd' in value &&
-    'quote' in value
+    'sentences' in value
   )
+}
+
+function withQuote(passage: SearchLibraryToolPassage): SearchLibraryPassage {
+  return { ...passage, quote: libraryQuote(passage.sentences) }
 }
 
 function parseSearchResult(output: { type: string; value?: unknown }): {
@@ -88,7 +98,7 @@ function parseSearchResult(output: { type: string; value?: unknown }): {
 } {
   if (output.type === 'json') {
     if (Array.isArray(output.value)) {
-      return { passages: output.value.filter(isPassage) }
+      return { passages: output.value.filter(isPassage).map(withQuote) }
     }
 
     if (

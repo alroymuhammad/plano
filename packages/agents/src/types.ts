@@ -5,6 +5,7 @@ import type { AgentObservabilityOptions } from '@anvia/core/observability'
 import type { PipelineObservabilityOptions } from '@anvia/core/pipeline'
 import type { McpClientTransport } from '@anvia/mcp'
 import type { LibraryStore } from '@plano/db'
+import type { LibrarySentence } from '@plano/shared'
 import { z } from 'zod'
 import type { PASSAGE_TOPICS } from './workflows/ingest-document/constants'
 
@@ -194,11 +195,6 @@ export type PassagePayload = PassageMetadata & {
   tags?: string[]
 }
 
-export type LibrarySentence = {
-  index: number
-  text: string
-}
-
 export type SearchLibraryPassage = {
   passageId: string
   ref: number
@@ -222,7 +218,10 @@ export type SearchLibraryError = {
   message: string
 }
 
-export type SearchLibraryToolResult = SearchLibraryPassage[] | SearchLibraryError
+/** A Passage as the model reads it: the sentences carry the text, so the full quote is left out. */
+export type SearchLibraryToolPassage = Omit<SearchLibraryPassage, 'quote'>
+
+export type SearchLibraryToolResult = SearchLibraryToolPassage[] | SearchLibraryError
 
 export type MentionedLibraryDocument = {
   id: string

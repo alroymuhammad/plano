@@ -142,6 +142,11 @@ function parseLibrarySentences(entry: unknown): LibrarySentence[] {
   return sentences
 }
 
+/** A Passage's text: its sentences joined in order. The tool output carries only the sentences. */
+export function libraryQuote(sentences: LibrarySentence[]): string {
+  return sentences.map((sentence) => sentence.text).join(' ')
+}
+
 export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySource | null {
   const record = asRecord(entry)
 
@@ -155,6 +160,7 @@ export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySourc
     return null
   }
 
+  const sentences = parseLibrarySentences(record.sentences)
   const source = parseLibraryChatSource({
     kind: 'library',
     documentId: document.id,
@@ -162,7 +168,7 @@ export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySourc
     pageStart: record.pageStart,
     pageEnd: record.pageEnd,
     heading: record.heading,
-    quote: record.quote,
+    quote: libraryQuote(sentences),
     ref: record.ref,
   })
 
@@ -170,11 +176,13 @@ export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySourc
     return null
   }
 
-  return { ...source, sentences: parseLibrarySentences(record.sentences) }
+  return { ...source, sentences }
 }
 
-// [2], [2.3], [2][5], and the legacy comma list [2, 5] (several Passages).
-// [w1] marks a web result; webCitationRefs reads those and citationMarkers skips them.
+/**
+ * [2], [2.3], [2][5], and the legacy comma list [2, 5] (several Passages).
+ * [w1] marks a web result; webCitationRefs reads those and citationMarkers skips them.
+ */
 export const CITATION_MARKER_PATTERN = /\[(w?\d+(?:\.\d+)?(?:\s*,\s*w?\d+(?:\.\d+)?)*)\]/g
 const WEB_MARKER_PATTERN = /^w(\d+)$/
 

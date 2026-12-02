@@ -1,3 +1,4 @@
+import { subheadingMarkdown } from '@plano/shared'
 import type { Editor, JSONContent } from '@tiptap/react'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
@@ -19,12 +20,9 @@ export function markdownOf(editor: Editor): string {
   return editor.getMarkdown().trimEnd()
 }
 
-/** The Markdown parser drops headings the schema doesn't allow, so each ATX heading line is rewritten to level 2 first. */
-const ATX_HEADING_LINE = /^( {0,3})#{1,6}(?=\s)/gm
-
-/** The editor's document for a Markdown string, with every heading as a Subheading. */
+/** The editor's document for a Markdown string, with every heading as a Subheading. The Markdown parser drops headings the schema doesn't allow, so the headings are rewritten to level 2 first. */
 export function documentFromMarkdown(editor: Editor, markdown: string): ProseMirrorNode {
-  const json = editor.storage.markdown.manager.parse(markdown.replace(ATX_HEADING_LINE, '$1##'))
+  const json = editor.storage.markdown.manager.parse(subheadingMarkdown(markdown))
   const doc = ProseMirrorNode.fromJSON(editor.schema, subheadingsOnly(json))
 
   if (doc.childCount > 0) {

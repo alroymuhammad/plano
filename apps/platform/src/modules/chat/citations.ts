@@ -1,6 +1,7 @@
 import {
   CITATION_MARKER_PATTERN,
   citationMarkers,
+  subheadingMarkdown,
   webCitationRefs,
   type ChatSource,
   type LibraryChatSource,
@@ -227,7 +228,6 @@ export function citationLabel(source: LibraryChatSource) {
 }
 
 const AYAT_SUFFIX = /\((\d+)\)$/
-const ATX_HEADING_LINE = /^( {0,3})#{1,6}(?=\s)/gm
 const MARKER_RUN = new RegExp(`([ \\t]*)((?:${CITATION_MARKER_PATTERN.source})+)`, 'g')
 
 function readableLibraryCitation(source: LibraryChatSource) {
@@ -276,5 +276,5 @@ export function readableText(
     return parts.length > 0 ? `${space}(${parts.join('; ')})` : ''
   })
 
-  return cited.replace(ATX_HEADING_LINE, '$1##')
+  return subheadingMarkdown(cited)
 }

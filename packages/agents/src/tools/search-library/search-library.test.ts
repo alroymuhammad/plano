@@ -171,7 +171,7 @@ describe('searchLibrary', () => {
     assert.ok(hit.score > 0.99, `an exact match should score about 1, got ${hit.score}`)
   })
 
-  it('quotes the Passage text without its heading or trailing enrichment lines', async () => {
+  it('gives the model the Passage as sentences, without its heading, trailing enrichment lines, or a full quote', async () => {
     const results = await tool.call({ query, documentIds: [own.documentId], topK: 20 })
 
     assert.ok(Array.isArray(results))
@@ -179,11 +179,16 @@ describe('searchLibrary', () => {
     const hit = results.find((result) => result.passageId === pasal2Id)
 
     assert.ok(hit, 'Pasal 2 is not in the results')
-    assert.equal(
-      hit.quote,
-      'Pasal 2\nJangka waktu perencanaan tata ruang adalah 20 tahun, dari tahun 2025 sampai tahun 2045.\nPeninjauan kembali dilakukan setiap 5 tahun sekali.',
+    assert.ok(!('quote' in hit), 'the full quote is left out of the model output')
+    assert.deepEqual(
+      hit.sentences.map((sentence) => sentence.text),
+      [
+        'Pasal 2',
+        'Jangka waktu perencanaan tata ruang adalah 20 tahun, dari tahun 2025 sampai tahun 2045.',
+        'Peninjauan kembali dilakukan setiap 5 tahun sekali.',
+      ],
     )
-    assert.doesNotMatch(hit.quote, /\nTopik:|\nTag:/)
+    assert.ok(!hit.sentences.some((sentence) => /^(Topik|Tag):/.test(sentence.text)))
   })
 
   it('splits each Passage into numbered sentences that keep "No." and "ayat (3)" intact', async () => {
@@ -205,9 +210,6 @@ describe('searchLibrary', () => {
       ),
       JSON.stringify(hit.sentences),
     )
-    for (const sentence of hit.sentences) {
-      assert.ok(hit.quote.includes(sentence.text), `"${sentence.text}" is not verbatim`)
-    }
   })
 
   it('quotes only verbatim text from the pages each result cites', async () => {
@@ -230,7 +232,9 @@ describe('searchLibrary', () => {
         .map((page) => page.text)
         .join('\n')
 
-      assert.ok(cited.includes(result.quote), `${result.passageId} is not in its cited pages`)
+      for (const sentence of result.sentences) {
+        assert.ok(cited.includes(sentence.text), `${result.passageId} is not in its cited pages`)
+      }
     }
   })
 
