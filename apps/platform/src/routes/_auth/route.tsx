@@ -31,7 +31,7 @@ export const Route = createFileRoute('/_auth')({
       throw redirect({ href: search.redirect, replace: true })
     }
 
-    throw redirect({ to: '/document', replace: true })
+    throw redirect({ to: '/', replace: true })
   },
   component: () => <Outlet />,
 })
