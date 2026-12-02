@@ -27,7 +27,6 @@ import {
   redirect,
   useNavigate,
   useParams,
-  useRouterState,
 } from '@tanstack/react-router'
 import {
   ChevronRight,
@@ -39,9 +38,10 @@ import {
   PlusCircle,
   Search,
 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
 import { useSignOut } from '../../modules/auth/hooks/use-sign-out'
+import { unauthenticatedRedirectSearch } from '../../modules/auth/state'
 import {
   DocumentsPanel,
   startNewDocument,
@@ -54,17 +54,14 @@ import {
   DocumentsSyncContext,
   useDocumentsList,
 } from '../../modules/documents/hooks/use-documents-list'
+import { LandingPendingContext, useLandingFallback } from './-use-landing-fallback'
+import { useWorkspaceSignOut } from './-use-workspace-sign-out'
 import { WorkspaceHeaderContext, type WorkspaceHeader } from './-workspace-header'
 import type { SaveStatus } from '../../modules/documents/types'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
 import { LibraryPanel } from '../../modules/library/components/library-panel'
 import { useLibrary } from '../../modules/library/hooks/use-library'
-import {
-  isLandingVisit,
-  readLastOpenedDocumentId,
-  resolveLanding,
-} from '../../modules/documents/landing'
 
 const AiChatPanel = lazy(() =>
   import('./-ai-chat-panel').then((module) => ({
@@ -75,11 +72,9 @@ const AiChatPanel = lazy(() =>
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ context, location }) => {
     if (!context.auth.isAuthenticated) {
-      const notice = context.auth.status === 'expired' ? 'expired' : undefined
-
       throw redirect({
         to: '/signin',
-        search: { redirect: location.href, notice },
+        search: unauthenticatedRedirectSearch(context.auth.state, location.href),
         replace: true,
       })
     }
@@ -114,7 +109,6 @@ function AuthenticatedLayout() {
   const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
   const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null)
-  const [unsavedSignOutOpen, setUnsavedSignOutOpen] = useState(false)
   const [mentionRequest, setMentionRequest] = useState<{ id: string } | null>(null)
   const [sidebarView, setSidebarView] = useState<
     'menu' | 'documents' | 'library' | 'find-documents'
@@ -123,24 +117,13 @@ function AuthenticatedLayout() {
   const findDocuments = useFindDocuments(auth.userId)
   const library = useLibrary()
   const { documentId } = useParams({ strict: false })
-  const landing = useRouterState({ select: (state) => isLandingVisit(state.location.state) })
-  const listedDocuments = documentsList.documents
-
-  useEffect(() => {
-    if (!landing || documentId !== undefined || !listedDocuments) {
-      return
-    }
-
-    const landingId = resolveLanding(readLastOpenedDocumentId(auth.userId), listedDocuments)
-
-    if (landingId) {
-      void navigate({
-        to: '/document/$documentId',
-        params: { documentId: landingId },
-        replace: true,
-      })
-    }
-  }, [landing, documentId, listedDocuments, auth.userId, navigate])
+  const landingPending = useLandingFallback({
+    documentId,
+    listStatus: documentsList.status,
+    documents: documentsList.documents,
+    userId: auth.userId,
+  })
+  const workspaceSignOut = useWorkspaceSignOut({ activeDocument, signOut })
 
   async function handleDelete(id: string) {
     await documentsList.remove(id)
@@ -148,17 +131,6 @@ function AuthenticatedLayout() {
     if (id === documentId) {
       await navigate({ to: '/document', replace: true })
     }
-  }
-
-  async function handleSignOut() {
-    const saved = (await activeDocument?.flush()) ?? true
-
-    if (saved) {
-      await signOut()
-      return
-    }
-
-    setUnsavedSignOutOpen(true)
   }
 
   const email = auth.user?.email ?? ''
@@ -199,7 +171,8 @@ function AuthenticatedLayout() {
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="bg-[#E6EDF4]" />
                 <DropdownMenuItem
-                  onClick={handleSignOut}
+                  disabled={workspaceSignOut.busy}
+                  onClick={() => void workspaceSignOut.requestSignOut()}
                   className="cursor-pointer text-[#1E3145] focus:bg-[#EFF4F8] focus:text-[#0F1E2E]"
                 >
                   Sign out
@@ -327,7 +300,8 @@ function AuthenticatedLayout() {
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={handleSignOut}
+                disabled={workspaceSignOut.busy}
+                onClick={() => void workspaceSignOut.requestSignOut()}
                 className="text-xs text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E]"
               >
                 Sign out
@@ -384,14 +358,23 @@ function AuthenticatedLayout() {
           <WorkspaceHeaderContext.Provider value={setHeader}>
             <ActiveDocumentContext.Provider value={setActiveDocument}>
               <DocumentsSyncContext.Provider value={documentsList.sync}>
-                <Outlet />
+                <LandingPendingContext.Provider value={landingPending}>
+                  <Outlet />
+                </LandingPendingContext.Provider>
               </DocumentsSyncContext.Provider>
             </ActiveDocumentContext.Provider>
           </WorkspaceHeaderContext.Provider>
         </ScrollArea>
       </main>
 
-      <AlertDialog open={unsavedSignOutOpen} onOpenChange={setUnsavedSignOutOpen}>
+      <AlertDialog
+        open={workspaceSignOut.confirmOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            workspaceSignOut.cancelSignOut()
+          }
+        }}
+      >
         <AlertDialogContent className="border-[#D6E0EA] bg-white">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-[#0F1E2E]">
@@ -403,11 +386,21 @@ function AuthenticatedLayout() {
           </AlertDialogHeader>
 
           <AlertDialogFooter>
-            <AlertDialogCancel className="border-[#CBD6E2] text-[#1E3145]">
+            <AlertDialogCancel
+              disabled={workspaceSignOut.busy}
+              className="border-[#CBD6E2] text-[#1E3145]"
+            >
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void signOut()}>
-              Sign out
+            <AlertDialogAction
+              variant="destructive"
+              disabled={workspaceSignOut.busy}
+              onClick={(event) => {
+                event.preventDefault()
+                void workspaceSignOut.confirmSignOut()
+              }}
+            >
+              {workspaceSignOut.busy ? 'Signing out…' : 'Sign out'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
