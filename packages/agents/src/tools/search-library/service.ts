@@ -14,7 +14,7 @@ import { ensurePassageStore } from '../../utils/qdrant'
 export const LIBRARY_SEARCH_UNAVAILABLE_RESULT: SearchLibraryError = {
   error: 'LIBRARY_SEARCH_UNAVAILABLE',
   message:
-    'Library search is temporarily unavailable. Inform the Analyst that Library search could not be completed right now, and do not guess or fabricate citations.',
+    'Library search is temporarily unavailable. Inform the Analyst concisely that Library search could not be completed right now. Do not include any quotes, page numbers, or regulation details, and do not guess or fabricate citations.',
 }
 
 export async function searchLibrary({
