@@ -22,6 +22,7 @@ import {
   citedWebSources,
   parseLibraryPassageSource,
   parseWebChatSource,
+  type RetrievedLibrarySource,
 } from '@plano/shared'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import {
@@ -33,7 +34,6 @@ import {
   type ChatToolsInput,
   type ChatTurnInput,
   type DocumentContext,
-  type LibraryChatSource,
   type StoredTurn,
   type WebChatSource,
 } from './schema'
@@ -115,12 +115,12 @@ function extractWebSources(output: unknown): WebChatSource[] {
   return parsed
 }
 
-function extractLibrarySources(output: unknown): LibraryChatSource[] {
+function extractLibrarySources(output: unknown): RetrievedLibrarySource[] {
   if (!Array.isArray(output)) {
     return []
   }
 
-  const parsed: LibraryChatSource[] = []
+  const parsed: RetrievedLibrarySource[] = []
 
   for (const entry of output) {
     const source = parseLibraryPassageSource(entry)
@@ -416,7 +416,7 @@ export async function* streamChatTurn(
 
   const retrievedWebSources: WebChatSource[] = []
   const seenWebSources = new Set<string>()
-  const retrievedLibrarySources: LibraryChatSource[] = []
+  const retrievedLibrarySources: RetrievedLibrarySource[] = []
   const agentEvents = stored
     ? storedReplyEvents(stored.reply)
     : runChatAgent({

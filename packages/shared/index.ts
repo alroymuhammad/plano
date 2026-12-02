@@ -1,8 +1,15 @@
-export type { ChatSource, LibraryChatSource, WebChatSource } from './types'
+export type {
+  ChatSource,
+  CitationMarker,
+  LibrarySentence,
+  LibraryChatSource,
+  RetrievedLibrarySource,
+  WebChatSource,
+} from './types'
 export {
   appendUniqueChatSources,
   chatSourceKey,
-  citationRefs,
+  citationMarkers,
   citedLibrarySources,
   citedWebSources,
   isSafeExternalUrl,
