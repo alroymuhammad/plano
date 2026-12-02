@@ -65,13 +65,10 @@ function buildFilteredServer(server: McpServer, tools: readonly McpTool[]): McpS
   return Object.freeze(filtered)
 }
 
-export function createTavilyMcpTransport(
-  apiKey: string,
-  url = TAVILY_MCP_URL,
-): McpStreamableHttpTransport {
+export function createTavilyMcpTransport(apiKey: string): McpStreamableHttpTransport {
   return {
     type: 'streamableHttp',
-    url,
+    url: TAVILY_MCP_URL,
     headers: {
       Authorization: `Bearer ${apiKey}`,
     },
@@ -92,7 +89,7 @@ export async function connectTavilyMcp(
   const client = new McpClient({
     name: 'tavily',
     versionNegotiation: { mode: 'auto' },
-    transport: options.transport ?? createTavilyMcpTransport(apiKey, options.url),
+    transport: options.transport ?? createTavilyMcpTransport(apiKey),
   })
 
   try {

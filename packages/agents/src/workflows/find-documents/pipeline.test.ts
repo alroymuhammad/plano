@@ -1,162 +1,20 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, it, type TestContext } from 'node:test'
-import type { McpCustomTransport, McpTransport } from '@anvia/mcp'
 import { connectTavilyMcp } from '../../mcp/tavily'
+import {
+  createFakeMcpTransport,
+  type SseReply,
+  sseReplyResponse,
+  TAVILY_REMOTE_TOOLS,
+} from '../../test-helpers'
 import { findDocuments } from './index'
 
-type FakeToolDef = {
-  name: string
-  description: string
-  inputSchema: Record<string, unknown>
-}
-
-type FakeRemoteCall = {
-  name: string
-  arguments: unknown
-}
-
-type StreamReply = { text: string } | { tool: string; input: object } | { error: Error }
+type StreamReply = SseReply | { error: Error }
 
 type GatewayRequest = {
   messages: { role: string; content: unknown }[]
   tools?: { type: string; function: { name: string } }[]
   stream?: boolean
-}
-
-function createFakeMcpTransport(options: {
-  tools?: FakeToolDef[]
-  failOnStart?: Error
-  onCall?: (call: FakeRemoteCall) => string
-}) {
-  const remoteCalls: FakeRemoteCall[] = []
-  let closed = false
-
-  const transport: McpCustomTransport = {
-    type: 'custom',
-    create: () => {
-      const inner: McpTransport = {
-        async start() {
-          if (options.failOnStart) {
-            throw options.failOnStart
-          }
-        },
-        async send(message) {
-          const msg = message as {
-            id?: string | number
-            method?: string
-            params?: Record<string, unknown>
-          }
-
-          if (msg.id === undefined) {
-            return
-          }
-
-          if (msg.method === 'initialize') {
-            queueMicrotask(() => {
-              inner.onmessage?.({
-                jsonrpc: '2.0',
-                id: msg.id!,
-                result: {
-                  protocolVersion: String(msg.params?.protocolVersion ?? '2025-11-25'),
-                  capabilities: { tools: {} },
-                  serverInfo: { name: 'tavily-remote', version: '1.0.0' },
-                },
-              })
-            })
-            return
-          }
-
-          if (msg.method === 'tools/list') {
-            queueMicrotask(() => {
-              inner.onmessage?.({
-                jsonrpc: '2.0',
-                id: msg.id!,
-                result: {
-                  tools: options.tools ?? [],
-                },
-              })
-            })
-            return
-          }
-
-          if (msg.method === 'tools/call') {
-            const call: FakeRemoteCall = {
-              name: String(msg.params?.name),
-              arguments: msg.params?.arguments,
-            }
-            remoteCalls.push(call)
-            const text = options.onCall ? options.onCall(call) : `result:${call.name}`
-            queueMicrotask(() => {
-              inner.onmessage?.({
-                jsonrpc: '2.0',
-                id: msg.id!,
-                result: {
-                  content: [{ type: 'text', text }],
-                },
-              })
-            })
-            return
-          }
-
-          queueMicrotask(() => {
-            inner.onmessage?.({
-              jsonrpc: '2.0',
-              id: msg.id!,
-              error: {
-                code: -32601,
-                message: `Method not found: ${msg.method}`,
-              },
-            })
-          })
-        },
-        async close() {
-          closed = true
-          inner.onclose?.()
-        },
-      }
-      return inner
-    },
-  }
-
-  return {
-    transport,
-    remoteCalls,
-    isClosed: () => closed,
-  }
-}
-
-const TAVILY_REMOTE_TOOLS: FakeToolDef[] = [
-  {
-    name: 'tavily_search',
-    description: 'Search the web',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
-  },
-  {
-    name: 'tavily_extract',
-    description: 'Extract web page content',
-    inputSchema: { type: 'object', properties: { urls: { type: 'array' } } },
-  },
-  {
-    name: 'tavily_crawl',
-    description: 'Crawl a site',
-    inputSchema: { type: 'object', properties: { url: { type: 'string' } } },
-  },
-  {
-    name: 'tavily_map',
-    description: 'Map a site',
-    inputSchema: { type: 'object', properties: { url: { type: 'string' } } },
-  },
-]
-
-function chunk(delta: object, finishReason: string | null = null) {
-  return `data: ${JSON.stringify({
-    id: 'chatcmpl-test',
-    object: 'chat.completion.chunk',
-    created: 0,
-    model: 'test',
-    choices: [{ index: 0, delta, finish_reason: finishReason }],
-  })}\n\n`
 }
 
 function mockPipelineGateway(
@@ -213,24 +71,7 @@ function mockPipelineGateway(
       )
     }
 
-    const body =
-      'text' in reply
-        ? chunk({ role: 'assistant', content: reply.text }) + chunk({}, 'stop')
-        : chunk({
-            role: 'assistant',
-            tool_calls: [
-              {
-                index: 0,
-                id: randomUUID(),
-                type: 'function',
-                function: { name: reply.tool, arguments: JSON.stringify(reply.input) },
-              },
-            ],
-          }) + chunk({}, 'tool_calls')
-
-    return new Response(`${body}data: [DONE]\n\n`, {
-      headers: { 'content-type': 'text/event-stream' },
-    })
+    return sseReplyResponse(reply)
   })
 
   return { streamRequests }
