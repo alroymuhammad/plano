@@ -1,7 +1,7 @@
 import { generateCompletion } from '@anvia/core'
 import { Pipeline } from '@anvia/core/pipeline'
 import { runAgent } from '../../core'
-import { createWebSearchTool } from '../../tools/web-search'
+import { connectTavilyMcp, TAVILY_MCP_MAX_CALLS } from '../../mcp/tavily'
 import { searchWebWithSources } from '../../tools/web-search/service'
 import { z } from 'zod'
 import {
@@ -17,7 +17,6 @@ import { getModel } from '../../utils/model'
 import {
   ANSWER_INSTRUCTIONS,
   CLARIFY_INSTRUCTIONS,
-  CLARIFY_SEARCHES,
   MAX_RULES,
   PLAN_INSTRUCTIONS,
   SCOPE_INSTRUCTIONS,
@@ -95,14 +94,25 @@ function createSearchPipeline(options: FindDocumentsOptions) {
       run: async ({ input, abortSignal }) => {
         options.onStage?.('clarify')
 
-        const rules = await runAgent({
-          abortSignal,
-          prompt: input.request,
-          instructions: CLARIFY_INSTRUCTIONS,
-          tools: [createWebSearchTool(CLARIFY_SEARCHES)],
-        }).text
+        const connect = options.connectMcp ?? connectTavilyMcp
+        const mcp = await connect({
+          maxCalls: TAVILY_MCP_MAX_CALLS,
+          signal: abortSignal,
+        })
 
-        return { request: input.request, rules }
+        try {
+          const rules = await runAgent({
+            abortSignal,
+            prompt: input.request,
+            instructions: CLARIFY_INSTRUCTIONS,
+            tools: [],
+            mcpServers: [mcp.server],
+          }).text
+
+          return { request: input.request, rules }
+        } finally {
+          await mcp.close().catch(() => {})
+        }
       },
     })
     .step({
