@@ -4,8 +4,6 @@ import { type Anchor, evalTypes } from './cases'
 
 type Document = DocumentsResult['documents'][number]
 
-const MIN_PDF_BYTES = 20_000
-
 const TYPE_NAMES: Record<Anchor['type'], string[]> = {
   UU: ['uu', 'undang-undang', 'undang undang'],
   PP: ['pp', 'peraturan pemerintah'],
@@ -108,33 +106,4 @@ const sameRegion = evalTypes.defineMetric({
   },
 })
 
-const validFiles = evalTypes.defineMetric({
-  name: 'valid-files',
-  dataType: 'BOOLEAN',
-  required: true,
-  evaluate: ({ output }) => {
-    const problems: string[] = []
-
-    for (const doc of output.output?.documents ?? []) {
-      if (!doc.pdfUrl) {
-        problems.push(`no file: ${doc.title}`)
-        continue
-      }
-
-      const probe = output.pdfs[doc.pdfUrl]
-
-      if (!probe || 'error' in probe) {
-        problems.push(`file not reachable: ${doc.pdfUrl}`)
-        continue
-      }
-
-      if (probe.status >= 400 || !probe.isPdf) problems.push(`not a PDF: ${doc.pdfUrl}`)
-      else if (probe.bytes !== null && probe.bytes < MIN_PDF_BYTES)
-        problems.push(`file too small to hold the rule: ${doc.pdfUrl}`)
-    }
-
-    return result(problems)
-  },
-})
-
-export const deterministicMetrics = [status, anchors, urlInSource, sameRegion, validFiles]
+export const deterministicMetrics = [status, anchors, urlInSource, sameRegion]

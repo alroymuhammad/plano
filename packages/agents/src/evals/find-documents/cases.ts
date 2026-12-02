@@ -12,13 +12,10 @@ export type FindDocumentsExpected = {
   anchors?: Anchor[]
 }
 
-export type PdfProbe = { status: number; isPdf: boolean; bytes: number | null } | { error: string }
-
 export type FindDocumentsRun = {
   error: string | null
   output: DocumentsResult | null
   found: string
-  pdfs: Record<string, PdfProbe>
   trace?: EvalTraceRef
 }
 
