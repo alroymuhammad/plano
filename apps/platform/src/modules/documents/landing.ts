@@ -1,4 +1,9 @@
-import { LAST_OPENED_DOCUMENT_NAME, userStorageKey } from '../../lib/user-storage'
+import {
+  LAST_OPENED_DOCUMENT_NAME,
+  readStoredItem,
+  userStorageKey,
+  writeStoredItem,
+} from '../../lib/user-storage'
 import type { AnalysisDocumentSummary } from './types'
 
 /**
@@ -41,11 +46,7 @@ export function readLastOpenedDocumentId(userId: string | null): string | null {
     return null
   }
 
-  try {
-    return localStorage.getItem(userStorageKey(userId, LAST_OPENED_DOCUMENT_NAME))
-  } catch {
-    return null
-  }
+  return readStoredItem(userStorageKey(userId, LAST_OPENED_DOCUMENT_NAME))
 }
 
 export function writeLastOpenedDocumentId(userId: string | null, documentId: string) {
@@ -53,9 +54,5 @@ export function writeLastOpenedDocumentId(userId: string | null, documentId: str
     return
   }
 
-  try {
-    localStorage.setItem(userStorageKey(userId, LAST_OPENED_DOCUMENT_NAME), documentId)
-  } catch {
-    return
-  }
+  writeStoredItem(userStorageKey(userId, LAST_OPENED_DOCUMENT_NAME), documentId)
 }

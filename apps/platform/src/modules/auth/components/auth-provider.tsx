@@ -146,6 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       status: state.status,
       isAuthenticated: state.status === 'authenticated',
       user: state.status === 'authenticated' ? state.user : null,
+      userId: state.status === 'authenticated' ? state.user.id : null,
       session: state.status === 'authenticated' ? state.session : null,
       signIn,
       signUp,

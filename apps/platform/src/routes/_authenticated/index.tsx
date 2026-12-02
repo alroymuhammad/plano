@@ -3,7 +3,7 @@ import { landingVisit, readLastOpenedDocumentId } from '../../modules/documents/
 
 export const Route = createFileRoute('/_authenticated/')({
   loader: ({ context }) => {
-    const documentId = readLastOpenedDocumentId(context.auth.user?.id ?? null)
+    const documentId = readLastOpenedDocumentId(context.auth.userId)
 
     if (documentId) {
       throw redirect({

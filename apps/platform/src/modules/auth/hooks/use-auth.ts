@@ -10,6 +10,7 @@ export type AuthContextValue = {
   status: AuthStatus
   isAuthenticated: boolean
   user: AuthSession['user'] | null
+  userId: string | null
   session: AuthSession['session'] | null
   signIn: (input: { email: string; password: string }) => Promise<AuthResult>
   signUp: (input: { name: string; email: string; password: string }) => Promise<AuthResult>
