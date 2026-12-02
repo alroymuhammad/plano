@@ -1,4 +1,14 @@
 import { Avatar, AvatarFallback } from '@plano/ui/components/avatar'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@plano/ui/components/alert-dialog'
 import { Button } from '@plano/ui/components/button'
 import {
   DropdownMenu,
@@ -97,13 +107,14 @@ const saveStatusLabels: Record<SaveStatus, string> = {
 
 function AuthenticatedLayout() {
   const auth = useAuth()
-  const handleSignOut = useSignOut()
+  const signOut = useSignOut()
   const navigate = useNavigate()
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
   const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
   const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null)
+  const [unsavedSignOutOpen, setUnsavedSignOutOpen] = useState(false)
   const [mentionRequest, setMentionRequest] = useState<{ id: string } | null>(null)
   const [sidebarView, setSidebarView] = useState<
     'menu' | 'documents' | 'library' | 'find-documents'
@@ -138,6 +149,17 @@ function AuthenticatedLayout() {
     if (id === documentId) {
       await navigate({ to: '/document', replace: true })
     }
+  }
+
+  async function handleSignOut() {
+    const saved = (await activeDocument?.flush()) ?? true
+
+    if (saved) {
+      await signOut()
+      return
+    }
+
+    setUnsavedSignOutOpen(true)
   }
 
   const email = auth.user?.email ?? ''
@@ -369,6 +391,28 @@ function AuthenticatedLayout() {
           </WorkspaceHeaderContext.Provider>
         </ScrollArea>
       </main>
+
+      <AlertDialog open={unsavedSignOutOpen} onOpenChange={setUnsavedSignOutOpen}>
+        <AlertDialogContent className="border-[#D6E0EA] bg-white">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[#0F1E2E]">
+              You have unsaved changes. Sign out anyway?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[#5E7287]">
+              Signing out discards your unsaved edits and recent searches in this browser.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-[#CBD6E2] text-[#1E3145]">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => void signOut()}>
+              Sign out
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <aside
         aria-label="AI Chat assistant"
