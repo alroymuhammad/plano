@@ -65,9 +65,11 @@ const AiChatPanel = lazy(() =>
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ context, location }) => {
     if (!context.auth.isAuthenticated) {
+      const notice = context.auth.status === 'expired' ? 'expired' : undefined
+
       throw redirect({
         to: '/signin',
-        search: { redirect: location.href },
+        search: { redirect: location.href, notice },
         replace: true,
       })
     }
