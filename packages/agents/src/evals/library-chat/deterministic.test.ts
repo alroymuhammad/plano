@@ -8,6 +8,7 @@ import {
   citedIdsValid,
   exactFigures,
   noFabrication,
+  noFindDocumentsOffer,
   quoteVerbatim,
   replyLanguage,
   retrievalRecall,
@@ -676,6 +677,52 @@ describe('library-chat deterministic metrics', () => {
       })
 
       const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'pass')
+    })
+  })
+
+  describe('no-find-documents-offer', () => {
+    const testCase = makeCase({ category: 'abstention', shouldSearch: true })
+
+    it('fails when the reply offers Find Documents as something chat can do', async () => {
+      const output = makeRun({
+        answer:
+          'Perda ini tidak ada di Library. Saya bisa mencari dokumennya lewat Find Documents.',
+      })
+
+      const outcome = await noFindDocumentsOffer.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'fail')
+    })
+
+    it('fails when the reply offers to run Find Documents for the Analyst', async () => {
+      const output = makeRun({
+        answer: 'The Library lacks this. Would you like me to run Find Documents for it?',
+      })
+
+      const outcome = await noFindDocumentsOffer.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'fail')
+    })
+
+    it('passes when the reply only points the Analyst to Find Documents with keywords', async () => {
+      const output = makeRun({
+        answer:
+          'Library tidak memuat dokumen itu. Dokumen apa yang Anda cari? Coba kata kunci "RDTR Surabaya" atau gunakan Find Documents.',
+      })
+
+      const outcome = await noFindDocumentsOffer.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'pass')
+    })
+
+    it('passes when the reply does not mention Find Documents', async () => {
+      const output = makeRun({
+        answer: 'Library tidak memuat ketentuan itu. Dokumen apa yang Anda cari?',
+      })
+
+      const outcome = await noFindDocumentsOffer.evaluate(metricArgs(testCase, output))
 
       assert.equal(outcome.outcome, 'pass')
     })

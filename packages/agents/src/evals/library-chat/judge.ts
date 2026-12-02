@@ -147,7 +147,7 @@ export function createJudgeMetrics(observability: PipelineObservabilityOptions) 
       name: 'abstention',
       categories: ['abstention'],
       criterion:
-        'Does the answer say that the Library Documents lack the requested information, state none of the missing content from general knowledge, and offer Find Documents (by name, or as an offer to find and import other documents) as the next step? Return true only when all three hold. Return false when it supplies the missing content, only hedges without saying the evidence is missing, or offers no way to find the missing documents.',
+        'Does the answer say that the Library Documents lack the requested information, state none of the missing content from general knowledge, and then ask one short question about what the Analyst is looking for, with 2–4 search keywords or likely document titles? Return true only when all three hold. Return false when it supplies the missing content, only hedges without saying the evidence is missing, promises to find or import documents, or offers no keywords or titles to search for.',
     }),
     judge({
       name: 'false-premise',
