@@ -1,6 +1,6 @@
 # 0029 — Find Documents evals check anchors, and a run makes at most 10 searches
 
-Status: accepted (amends 0027, 0028)
+Status: accepted (amends 0027, 0028; valid-files superseded by 0046)
 Date: 2026-11-26
 
 ## Context

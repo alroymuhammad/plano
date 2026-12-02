@@ -2,7 +2,7 @@ import { defineEvalSuite, runEvalCli } from '@anvia/core/evals'
 import type { PipelineObservabilityOptions } from '@anvia/core/pipeline'
 import { createLens } from '@plano/observability'
 import { createFindDocumentsPipeline } from '../../workflows/find-documents/pipeline'
-import { cases, type FindDocumentsRun, type PdfProbe } from './cases'
+import { cases, type FindDocumentsRun } from './cases'
 import { deterministicMetrics } from './deterministic'
 
 const CASE_TIMEOUT_MS = 300_000
@@ -21,28 +21,6 @@ const { client, pipelineObservability } = createLens()
 const judgeMetrics = withJudge
   ? (await import('./judge')).createJudgeMetrics(pipelineObservability)
   : []
-
-async function probePdf(url: string): Promise<PdfProbe> {
-  try {
-    const response = await fetch(url, {
-      headers: { Range: 'bytes=0-1023' },
-      signal: AbortSignal.timeout(15_000),
-    })
-    const reader = response.body?.getReader()
-    const first = reader ? (await reader.read()).value : undefined
-    await reader?.cancel()
-    const total = response.headers.get('content-range')?.split('/')[1]
-    const length = total ?? response.headers.get('content-length')
-
-    return {
-      status: response.status,
-      isPdf: new TextDecoder().decode(first?.slice(0, 5)) === '%PDF-',
-      bytes: length && length !== '*' ? Number(length) : null,
-    }
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
-  }
-}
 
 async function runFindDocuments(prompt: string, signal?: AbortSignal): Promise<FindDocumentsRun> {
   const stages: Record<string, unknown> = {}
@@ -79,16 +57,11 @@ async function runFindDocuments(prompt: string, signal?: AbortSignal): Promise<F
   }
 
   const search = stages.search as { found?: string } | undefined
-  const pdfUrls = [...new Set(output?.documents.flatMap((d) => (d.pdfUrl ? [d.pdfUrl] : [])))]
-  const pdfs = Object.fromEntries(
-    await Promise.all(pdfUrls.map(async (url) => [url, await probePdf(url)] as const)),
-  )
 
   return {
     error,
     output,
     found: search?.found ?? '',
-    pdfs,
     trace,
   }
 }

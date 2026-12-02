@@ -7,7 +7,6 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc --noEmit",
-    "dev:studio": "tsx watch --env-file=../../.env src/studio.ts",
     "eval": "tsx --env-file=../../.env src/evals/find-documents/eval.ts",
     "eval:chat": "tsx --env-file=../../.env src/evals/library-chat/eval.ts",
     "test": "tsx --env-file=../../.env --test 'src/**/*.test.ts'"
@@ -24,7 +23,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@anvia/studio": "^1.5.2",
     "@plano/db": "workspace:*",
     "@plano/observability": "workspace:*",
     "@plano/shared": "workspace:*",
