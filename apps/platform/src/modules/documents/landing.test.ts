@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { isLandingVisit, landingVisit, resolveLanding } from './landing'
+import { LAST_OPENED_DOCUMENT_NAME, userStorageKey } from '../../lib/user-storage'
+import { isLandingVisit, landingVisit, readLastOpenedDocumentId, resolveLanding } from './landing'
 import type { AnalysisDocumentSummary } from './types'
 
 function summary(id: string, updatedAt: string): AnalysisDocumentSummary {
@@ -44,5 +45,23 @@ describe('resolveLanding', () => {
   it('returns null for a blank document when there are no documents', () => {
     assert.equal(resolveLanding('deleted', []), null)
     assert.equal(resolveLanding(null, []), null)
+  })
+})
+
+describe('readLastOpenedDocumentId', () => {
+  it("returns the signed-in Analyst's id and ignores another Analyst's", () => {
+    const items = new Map([[userStorageKey('analyst-a', LAST_OPENED_DOCUMENT_NAME), 'doc-a']])
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: { getItem: (key: string) => items.get(key) ?? null },
+      configurable: true,
+    })
+
+    try {
+      assert.equal(readLastOpenedDocumentId('analyst-a'), 'doc-a')
+      assert.equal(readLastOpenedDocumentId('analyst-b'), null)
+    } finally {
+      Reflect.deleteProperty(globalThis, 'localStorage')
+    }
   })
 })
