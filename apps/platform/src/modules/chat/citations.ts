@@ -1,0 +1,184 @@
+import {
+  CITATION_MARKER_PATTERN,
+  citationMarkers,
+  webCitationRefs,
+  type ChatSource,
+  type LibraryChatSource,
+} from '@plano/shared'
+
+export type CitationSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'chip'; sources: LibraryChatSource[] }
+
+const HALF_TYPED_MARKER = /\[[\dw.,\s]*$/
+const CHIP_HREF = /^#citation-(\d+)$/
+const PASAL = /Pasal\s+(\d+[A-Za-z]?)/g
+const AYAT_IN_HEADING = /ayat\s*\((\d+)\)/i
+const AYAT_AT_QUOTE_START = /^\((\d+)\)/
+
+const DOCUMENT_TYPES: [RegExp, string][] = [
+  [/\bRDTR\b/, 'RDTR'],
+  [/\bRTRW\b/, 'RTRW'],
+  [/\bRPJMD\b/, 'RPJMD'],
+  [/\bRPJPD\b/, 'RPJPD'],
+  [/\bPerwali\b|Peraturan Wali ?Kota/i, 'Perwali'],
+  [/\bPerbup\b|Peraturan Bupati/i, 'Perbup'],
+  [/\bPerda\b|Peraturan Daerah/i, 'Perda'],
+  [/\bPermen\b|Peraturan Menteri/i, 'Permen'],
+  [/\bPP\b|Peraturan Pemerintah/, 'PP'],
+  [/\bUU\b|Undang-Undang/, 'UU'],
+]
+
+function hasRef(source: LibraryChatSource) {
+  return source.ref !== undefined
+}
+
+function addText(segments: CitationSegment[], text: string) {
+  if (text.length === 0) {
+    return
+  }
+
+  const last = segments.at(-1)
+
+  if (last?.kind === 'text') {
+    last.text += text
+    return
+  }
+
+  segments.push({ kind: 'text', text })
+}
+
+function citedSources(bracket: string, library: LibraryChatSource[]) {
+  return citationMarkers(bracket).flatMap((marker) => {
+    const source = library.find(
+      (candidate) => candidate.ref === marker.ref && candidate.sentence === marker.sentence,
+    )
+
+    return source ? [source] : []
+  })
+}
+
+export function citationSegments(
+  text: string,
+  sources: ChatSource[],
+  options: { streaming: boolean },
+): CitationSegment[] {
+  const library = sources.filter((source): source is LibraryChatSource => source.kind === 'library')
+
+  if (!library.some(hasRef)) {
+    return [{ kind: 'text', text }]
+  }
+
+  const visible = options.streaming ? text.replace(HALF_TYPED_MARKER, '') : text
+  const segments: CitationSegment[] = []
+  let cursor = 0
+  let previousEnd = -1
+
+  for (const match of visible.matchAll(CITATION_MARKER_PATTERN)) {
+    const start = match.index ?? 0
+    const end = start + match[0].length
+
+    addText(segments, visible.slice(cursor, start))
+    cursor = end
+
+    if (webCitationRefs(match[0]).length > 0) {
+      addText(segments, match[0])
+      previousEnd = -1
+      continue
+    }
+
+    const found = citedSources(match[0], library)
+    const last = segments.at(-1)
+
+    if (start === previousEnd && last?.kind === 'chip') {
+      for (const source of found) {
+        if (!last.sources.includes(source)) {
+          last.sources.push(source)
+        }
+      }
+    } else if (found.length > 0) {
+      segments.push({ kind: 'chip', sources: found })
+    }
+
+    previousEnd = end
+  }
+
+  addText(segments, visible.slice(cursor))
+
+  return segments
+}
+
+export function citationHref(index: number) {
+  return `#citation-${index}`
+}
+
+export function citationChipIndex(href: string | undefined) {
+  const match = CHIP_HREF.exec(href ?? '')
+
+  return match ? Number(match[1]) : undefined
+}
+
+export function citationMarkdown(segments: CitationSegment[]) {
+  let chips = 0
+
+  return segments
+    .map((segment) => {
+      if (segment.kind === 'text') {
+        return segment.text
+      }
+
+      const link = `[cite](${citationHref(chips)})`
+
+      chips += 1
+
+      return link
+    })
+    .join('')
+}
+
+export function needsSourcesCard(sources: ChatSource[]) {
+  return sources.some((source) => source.kind === 'library' && !hasRef(source))
+}
+
+export function documentTypeOf(title: string) {
+  return DOCUMENT_TYPES.find(([pattern]) => pattern.test(title))?.[1] ?? null
+}
+
+export function shortenTitle(title: string, max = 28) {
+  if (title.length <= max) {
+    return title
+  }
+
+  const cut = title.slice(0, max)
+  const boundary = cut.lastIndexOf(' ')
+
+  return `${cut.slice(0, boundary > 0 ? boundary : max).trimEnd()}…`
+}
+
+export function pasalAyatOf(source: LibraryChatSource) {
+  const pasal = [...source.heading.matchAll(PASAL)].at(-1)?.[1]
+
+  if (!pasal) {
+    return null
+  }
+
+  const ayat =
+    AYAT_IN_HEADING.exec(source.heading)?.[1] ?? AYAT_AT_QUOTE_START.exec(source.quote)?.[1]
+
+  return ayat ? `Ps. ${pasal}(${ayat})` : `Ps. ${pasal}`
+}
+
+export function formatPageSpan(pageStart: number, pageEnd: number) {
+  if (pageStart === pageEnd) {
+    return `p. ${pageStart}`
+  }
+
+  return `pp. ${pageStart}–${pageEnd}`
+}
+
+export function citationLabel(source: LibraryChatSource) {
+  const type = documentTypeOf(source.documentTitle) ?? shortenTitle(source.documentTitle)
+  const parts = [type, pasalAyatOf(source), formatPageSpan(source.pageStart, source.pageEnd)]
+
+  return parts.filter((part): part is string => part !== null).join(' · ')
+}

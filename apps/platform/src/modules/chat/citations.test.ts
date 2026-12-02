@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import type { ChatSource, LibraryChatSource } from '@plano/shared'
+import {
+  citationChipIndex,
+  citationLabel,
+  citationMarkdown,
+  citationSegments,
+  needsSourcesCard,
+} from './citations'
+
+function library(overrides: Partial<LibraryChatSource> = {}): LibraryChatSource {
+  return {
+    kind: 'library',
+    documentId: 'doc-rdtr',
+    documentTitle: 'Perda Kota Surabaya Nomor 8 Tahun 2018 tentang RDTR dan Peraturan Zonasi',
+    pageStart: 42,
+    pageEnd: 42,
+    heading:
+      'Perda Kota Surabaya Nomor 8 Tahun 2018 tentang RDTR dan Peraturan Zonasi › BAB IV › Pasal 12',
+    quote: '(3) KDB paling tinggi 60 persen dari luas persil.',
+    ref: 2,
+    sentence: 3,
+    ...overrides,
+  }
+}
+
+const first = library({ ref: 1, sentence: undefined, quote: 'Whole Passage one.' })
+const second = library({
+  ref: 2,
+  sentence: 3,
+  pageStart: 43,
+  pageEnd: 44,
+  quote: 'KDB paling tinggi 60 persen.',
+})
+
+describe('citationSegments', () => {
+  it('turns one marker into a text and chip segment', () => {
+    assert.deepEqual(citationSegments('KDB is 60 percent [2.3].', [second], { streaming: false }), [
+      { kind: 'text', text: 'KDB is 60 percent ' },
+      { kind: 'chip', sources: [second] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+
+  it('merges side by side markers into one chip group and drops unknown ones', () => {
+    const segments = citationSegments('A [1][9][2.3] B', [first, second], { streaming: false })
+
+    assert.deepEqual(segments, [
+      { kind: 'text', text: 'A ' },
+      { kind: 'chip', sources: [first, second] },
+      { kind: 'text', text: ' B' },
+    ])
+  })
+
+  it('drops a marker whose sentence was not returned, leaving no raw bracket', () => {
+    assert.deepEqual(citationSegments('Claim [2.7].', [second], { streaming: false }), [
+      { kind: 'text', text: 'Claim .' },
+    ])
+  })
+
+  it('keeps web markers as plain text', () => {
+    assert.deepEqual(citationSegments('Web says [w1].', [first], { streaming: false }), [
+      { kind: 'text', text: 'Web says [w1].' },
+    ])
+  })
+
+  it('reads the legacy comma list as several sources', () => {
+    const segments = citationSegments('Both [1, 2.3].', [first, second], { streaming: false })
+
+    assert.deepEqual(segments, [
+      { kind: 'text', text: 'Both ' },
+      { kind: 'chip', sources: [first, second] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+
+  it('holds back a half-typed marker at the end of a streaming message', () => {
+    assert.deepEqual(citationSegments('KDB is 60 percent [2.', [second], { streaming: true }), [
+      { kind: 'text', text: 'KDB is 60 percent ' },
+    ])
+    assert.deepEqual(citationSegments('Web text [w', [second], { streaming: true }), [
+      { kind: 'text', text: 'Web text ' },
+    ])
+    assert.deepEqual(citationSegments('Open [', [second], { streaming: true }), [
+      { kind: 'text', text: 'Open ' },
+    ])
+  })
+
+  it('shows a half-typed marker once the message is no longer streaming', () => {
+    assert.deepEqual(citationSegments('Open [2.', [second], { streaming: false }), [
+      { kind: 'text', text: 'Open [2.' },
+    ])
+  })
+
+  it('leaves text untouched when no Library source has a ref (legacy message)', () => {
+    const legacy = library({ ref: undefined, sentence: undefined })
+
+    assert.deepEqual(citationSegments('Old claim [1].', [legacy], { streaming: false }), [
+      { kind: 'text', text: 'Old claim [1].' },
+    ])
+  })
+})
+
+describe('citationMarkdown', () => {
+  it('turns chips into inline links that the message renderer can pick up', () => {
+    const segments = citationSegments('A [1] and B [2.3].', [first, second], { streaming: false })
+
+    assert.equal(citationMarkdown(segments), 'A [cite](#citation-0) and B [cite](#citation-1).')
+    assert.equal(citationChipIndex('#citation-1'), 1)
+    assert.equal(citationChipIndex('https://example.com'), undefined)
+  })
+})
+
+describe('citationLabel', () => {
+  it('uses document type, Pasal with ayat, and page span', () => {
+    assert.equal(citationLabel(second), 'RDTR · Ps. 12 · pp. 43–44')
+  })
+
+  it('shows one page without a range', () => {
+    assert.equal(citationLabel(library()), 'RDTR · Ps. 12(3) · p. 42')
+  })
+
+  it('falls back to a shortened title when the type is unknown', () => {
+    const source = library({
+      documentTitle: 'Dokumen internal tata ruang kawasan pesisir Surabaya timur',
+      heading: 'Bagian umum',
+      quote: 'Ketentuan umum.',
+      pageStart: 3,
+      pageEnd: 3,
+    })
+
+    assert.equal(citationLabel(source), 'Dokumen internal tata ruang… · p. 3')
+  })
+})
+
+describe('needsSourcesCard', () => {
+  it('is true only when a Library source has no ref', () => {
+    const web: ChatSource = { kind: 'web', title: 'Site', url: 'https://example.com', ref: 1 }
+
+    assert.equal(needsSourcesCard([second, web]), false)
+    assert.equal(needsSourcesCard([library({ ref: undefined, sentence: undefined })]), true)
+    assert.equal(needsSourcesCard([web]), false)
+  })
+})

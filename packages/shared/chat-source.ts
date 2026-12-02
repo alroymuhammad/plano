@@ -175,7 +175,7 @@ export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySourc
 
 // [2], [2.3], [2][5], and the legacy comma list [2, 5] (several Passages).
 // [w1] marks a web result; webCitationRefs reads those and citationMarkers skips them.
-const CITATION_MARKER_PATTERN = /\[(w?\d+(?:\.\d+)?(?:\s*,\s*w?\d+(?:\.\d+)?)*)\]/g
+export const CITATION_MARKER_PATTERN = /\[(w?\d+(?:\.\d+)?(?:\s*,\s*w?\d+(?:\.\d+)?)*)\]/g
 const WEB_MARKER_PATTERN = /^w(\d+)$/
 
 function citationMarkerOf(item: string): CitationMarker {

@@ -11,6 +11,12 @@ import {
 import { Check, ChevronsRight, Copy, History, Plus, SquarePen } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { isChatTurnError, sourcesFromMessage } from '../client'
+import {
+  citationChipIndex,
+  citationMarkdown,
+  citationSegments,
+  needsSourcesCard,
+} from '../citations'
 import type { ChatSession } from '../hooks/use-chat-session'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
 import type { TurnFailure } from '../turn'
@@ -19,6 +25,7 @@ import { ChatAlert } from './chat-alert'
 import { ChatComposer } from './chat-composer'
 import { ChatHistoryView } from './chat-history-view'
 import { ChatSourcesCard } from './chat-sources-card'
+import { CitationChip, CitationPopoverGroup } from './citation-chip'
 
 const activityLabels: Record<Exclude<ChatActivity, null>, string> = {
   thinking: 'Generating',
@@ -210,15 +217,36 @@ function ChatMessage({
     return null
   }
 
+  const segments = citationSegments(text, sources, { streaming })
+  const chipSources = segments.flatMap((segment) =>
+    segment.kind === 'chip' ? [segment.sources] : [],
+  )
+  const components = {
+    a: (props: ComponentProps<'a'>) => {
+      const index = citationChipIndex(props.href)
+      const chip = index === undefined ? undefined : chipSources[index]
+
+      if (chip) {
+        return <CitationChip sources={chip} />
+      }
+
+      return <ExternalLink {...props} />
+    },
+  }
+
   return (
     <MessagePrimitive.Root className="flex flex-col">
       <div className="min-w-0">
-        <MessagePrimitive.Markdown
-          className={markdownClassName}
-          components={{ a: ExternalLink }}
-          stream={{ isStreaming: streaming, resetKey: message.id }}
-        />
-        {sources.length > 0 && <ChatSourcesCard sources={sources} />}
+        <CitationPopoverGroup>
+          <MessagePrimitive.Markdown
+            className={markdownClassName}
+            components={components}
+            stream={{ isStreaming: streaming, resetKey: message.id }}
+          >
+            {citationMarkdown(segments)}
+          </MessagePrimitive.Markdown>
+        </CitationPopoverGroup>
+        {needsSourcesCard(sources) && <ChatSourcesCard sources={sources} />}
         {!streaming && text.trim().length > 0 && (
           <AssistantMessageActions content={text} onAddToDocument={onAddToDocument} />
         )}
