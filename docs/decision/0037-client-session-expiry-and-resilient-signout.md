@@ -1,6 +1,6 @@
 # 0037 — Client 401 session expiry, best-effort sign-out, and route error recovery
 
-Status: accepted
+Status: accepted (amended by 0048)
 Date: 2026-11-30
 
 ## Context

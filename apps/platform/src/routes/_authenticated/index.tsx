@@ -1,23 +1,18 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { listDocuments } from '../../modules/documents/client'
-import { createWorkspaceErrorComponent } from '../-error-view'
-
-const DocumentsIndexError = createWorkspaceErrorComponent({
-  headerTitle: 'Workspace',
-  title: 'Couldn’t load your documents',
-  description:
-    'We couldn’t load your workspace right now. You can retry, open a blank document, or sign out.',
-})
+import { landingVisit, readLastOpenedDocumentId } from '../../modules/documents/landing'
 
 export const Route = createFileRoute('/_authenticated/')({
-  loader: async () => {
-    const [latest] = await listDocuments()
+  loader: ({ context }) => {
+    const documentId = readLastOpenedDocumentId(context.auth.userId)
 
-    if (latest) {
-      throw redirect({ to: '/document/$documentId', params: { documentId: latest.id } })
+    if (documentId) {
+      throw redirect({
+        to: '/document/$documentId',
+        params: { documentId },
+        state: landingVisit(),
+      })
     }
 
-    throw redirect({ to: '/document' })
+    throw redirect({ to: '/document', state: landingVisit() })
   },
-  errorComponent: DocumentsIndexError,
 })

@@ -14,6 +14,8 @@ type DocumentBody = {
   updatedAt: string
 }
 
+type DocumentSummaryBody = Omit<DocumentBody, 'content'>
+
 describe('documents router', () => {
   const db = createDb(process.env.DATABASE_URL!)
   const analystA = randomUUID()
@@ -57,7 +59,7 @@ describe('documents router', () => {
 
     assert.equal(response.status, 200)
 
-    return ((await response.json()) as { documents: DocumentBody[] }).documents
+    return ((await response.json()) as { documents: DocumentSummaryBody[] }).documents
   }
 
   const libraryDocumentId = randomUUID()
@@ -148,7 +150,6 @@ describe('documents router', () => {
     const [top] = await list(analystA)
 
     assert.equal(top.id, older.id)
-    assert.equal(top.content, 'revised')
 
     const renamed = await request(analystA, 'PATCH', `/documents/${older.id}`, {
       title: '  Renamed  ',
@@ -173,6 +174,37 @@ describe('documents router', () => {
     assert.equal(stored.title, 'Final')
     assert.equal(stored.content, 'final body')
     assert.ok(new Date(stored.updatedAt) > new Date(titled.updatedAt))
+  })
+
+  it('lists summaries without content, newest update first', async () => {
+    const older = await create(analystB, { title: 'Summary older', content: 'long body' })
+    const newer = await create(analystB, { title: 'Summary newer', content: 'other body' })
+
+    await request(analystB, 'PATCH', `/documents/${older.id}`, { content: 'edited body' })
+
+    const summaries = await list(analystB)
+
+    assert.equal(summaries[0].id, older.id)
+
+    for (const summary of summaries) {
+      assert.deepEqual(Object.keys(summary).sort(), ['createdAt', 'id', 'title', 'updatedAt'])
+    }
+
+    const updatedAts = summaries.map((summary) => Date.parse(summary.updatedAt))
+
+    assert.deepEqual(
+      updatedAts,
+      [...updatedAts].sort((a, b) => b - a),
+    )
+
+    const summary = summaries.find((listed) => listed.id === newer.id)
+
+    assert.deepEqual(summary, {
+      id: newer.id,
+      title: newer.title,
+      createdAt: newer.createdAt,
+      updatedAt: newer.updatedAt,
+    })
   })
 
   it('hides one Analyst’s documents from another', async () => {

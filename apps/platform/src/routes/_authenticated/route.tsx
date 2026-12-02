@@ -1,4 +1,14 @@
 import { Avatar, AvatarFallback } from '@plano/ui/components/avatar'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@plano/ui/components/alert-dialog'
 import { Button } from '@plano/ui/components/button'
 import {
   DropdownMenu,
@@ -28,9 +38,10 @@ import {
   PlusCircle,
   Search,
 } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
 import { useSignOut } from '../../modules/auth/hooks/use-sign-out'
+import { unauthenticatedRedirectSearch } from '../../modules/auth/state'
 import {
   DocumentsPanel,
   startNewDocument,
@@ -43,22 +54,27 @@ import {
   DocumentsSyncContext,
   useDocumentsList,
 } from '../../modules/documents/hooks/use-documents-list'
+import { LandingPendingContext, useLandingFallback } from './-use-landing-fallback'
+import { useWorkspaceSignOut } from './-use-workspace-sign-out'
 import { WorkspaceHeaderContext, type WorkspaceHeader } from './-workspace-header'
 import type { SaveStatus } from '../../modules/documents/types'
-import { ChatPanel } from '../../modules/chat/components/chat-panel'
-import { useChatSession } from '../../modules/chat/hooks/use-chat-session'
-import { useChatThreads } from '../../modules/chat/hooks/use-chat-threads'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
 import { LibraryPanel } from '../../modules/library/components/library-panel'
 import { useLibrary } from '../../modules/library/hooks/use-library'
+
+const AiChatPanel = lazy(() =>
+  import('./-ai-chat-panel').then((module) => ({
+    default: module.AiChatPanel,
+  })),
+)
 
 export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ context, location }) => {
     if (!context.auth.isAuthenticated) {
       throw redirect({
         to: '/signin',
-        search: { redirect: location.href },
+        search: unauthenticatedRedirectSearch(context.auth.state, location.href),
         replace: true,
       })
     }
@@ -86,26 +102,28 @@ const saveStatusLabels: Record<SaveStatus, string> = {
 
 function AuthenticatedLayout() {
   const auth = useAuth()
-  const handleSignOut = useSignOut()
+  const signOut = useSignOut()
   const navigate = useNavigate()
   const [leftOpen, setLeftOpen] = useState(true)
   const [rightOpen, setRightOpen] = useState(true)
   const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
   const [activeDocument, setActiveDocument] = useState<ActiveDocument | null>(null)
+  const [mentionRequest, setMentionRequest] = useState<{ id: string } | null>(null)
   const [sidebarView, setSidebarView] = useState<
     'menu' | 'documents' | 'library' | 'find-documents'
   >('menu')
   const documentsList = useDocumentsList()
-  const findDocuments = useFindDocuments(auth.user?.id ?? null)
+  const findDocuments = useFindDocuments(auth.userId)
   const library = useLibrary()
-  const chatThreads = useChatThreads()
-  const chatSession = useChatSession({
-    onThreadSaved: chatThreads.upsert,
-    activeDocument,
-    libraryDocuments: library.documents,
-  })
   const { documentId } = useParams({ strict: false })
+  const landingPending = useLandingFallback({
+    documentId,
+    listStatus: documentsList.status,
+    documents: documentsList.documents,
+    userId: auth.userId,
+  })
+  const workspaceSignOut = useWorkspaceSignOut({ activeDocument, signOut })
 
   async function handleDelete(id: string) {
     await documentsList.remove(id)
@@ -153,7 +171,8 @@ function AuthenticatedLayout() {
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator className="bg-[#E6EDF4]" />
                 <DropdownMenuItem
-                  onClick={handleSignOut}
+                  disabled={workspaceSignOut.busy}
+                  onClick={() => void workspaceSignOut.requestSignOut()}
                   className="cursor-pointer text-[#1E3145] focus:bg-[#EFF4F8] focus:text-[#0F1E2E]"
                 >
                   Sign out
@@ -186,7 +205,7 @@ function AuthenticatedLayout() {
               library={library}
               onBack={() => setSidebarView('menu')}
               onAddToChat={(id) => {
-                chatSession.mentions.add(id)
+                setMentionRequest({ id })
                 setChatView('thread')
                 setRightOpen(true)
               }}
@@ -281,7 +300,8 @@ function AuthenticatedLayout() {
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={handleSignOut}
+                disabled={workspaceSignOut.busy}
+                onClick={() => void workspaceSignOut.requestSignOut()}
                 className="text-xs text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E]"
               >
                 Sign out
@@ -338,12 +358,53 @@ function AuthenticatedLayout() {
           <WorkspaceHeaderContext.Provider value={setHeader}>
             <ActiveDocumentContext.Provider value={setActiveDocument}>
               <DocumentsSyncContext.Provider value={documentsList.sync}>
-                <Outlet />
+                <LandingPendingContext.Provider value={landingPending}>
+                  <Outlet />
+                </LandingPendingContext.Provider>
               </DocumentsSyncContext.Provider>
             </ActiveDocumentContext.Provider>
           </WorkspaceHeaderContext.Provider>
         </ScrollArea>
       </main>
+
+      <AlertDialog
+        open={workspaceSignOut.confirmOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            workspaceSignOut.cancelSignOut()
+          }
+        }}
+      >
+        <AlertDialogContent className="border-[#D6E0EA] bg-white">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[#0F1E2E]">
+              You have unsaved changes. Sign out anyway?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[#5E7287]">
+              Signing out discards your unsaved edits and recent searches in this browser.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={workspaceSignOut.busy}
+              className="border-[#CBD6E2] text-[#1E3145]"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={workspaceSignOut.busy}
+              onClick={(event) => {
+                event.preventDefault()
+                void workspaceSignOut.confirmSignOut()
+              }}
+            >
+              {workspaceSignOut.busy ? 'Signing out…' : 'Sign out'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <aside
         aria-label="AI Chat assistant"
@@ -352,13 +413,16 @@ function AuthenticatedLayout() {
         }`}
       >
         <div className="flex h-full w-80 flex-col">
-          <ChatPanel
-            session={chatSession}
-            threads={chatThreads}
-            view={chatView}
-            onViewChange={setChatView}
-            onCollapse={() => setRightOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <AiChatPanel
+              activeDocument={activeDocument}
+              libraryDocuments={library.documents}
+              mentionRequest={mentionRequest}
+              view={chatView}
+              onViewChange={setChatView}
+              onCollapse={() => setRightOpen(false)}
+            />
+          </Suspense>
         </div>
       </aside>
     </div>

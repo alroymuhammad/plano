@@ -1,28 +1,34 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deleteDocument, listDocuments, updateDocument } from '../client'
-import type { AnalysisDocument } from '../types'
+import type { AnalysisDocumentSummary } from '../types'
+
+export type DocumentsListStatus = 'loading' | 'ready' | 'error'
 
 export type DocumentsSync = {
-  upsert: (document: AnalysisDocument) => void
+  upsert: (document: AnalysisDocumentSummary) => void
   isDeleted: (id: string) => boolean
-  renamed: AnalysisDocument | null
+  subscribeRename: (listener: (document: AnalysisDocumentSummary) => void) => () => void
 }
 
 export const DocumentsSyncContext = createContext<DocumentsSync>({
   upsert: () => {},
   isDeleted: () => false,
-  renamed: null,
+  subscribeRename: () => () => {},
 })
 
-function sortByUpdatedAt(documents: AnalysisDocument[]) {
+function sortByUpdatedAt(documents: AnalysisDocumentSummary[]) {
   return [...documents].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 }
 
+type ListState = {
+  status: DocumentsListStatus
+  documents: AnalysisDocumentSummary[]
+}
+
 export function useDocumentsList() {
-  const [documents, setDocuments] = useState<AnalysisDocument[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [renamed, setRenamed] = useState<AnalysisDocument | null>(null)
+  const [list, setList] = useState<ListState>({ status: 'loading', documents: [] })
   const deletedIds = useRef(new Set<string>())
+  const renameListeners = useRef(new Set<(document: AnalysisDocumentSummary) => void>())
 
   useEffect(() => {
     let active = true
@@ -33,20 +39,23 @@ export function useDocumentsList() {
           return
         }
 
-        setDocuments((current) => {
-          const known = new Set((current ?? []).map((document) => document.id))
+        setList((current) => {
+          const known = new Set(current.documents.map((document) => document.id))
 
-          return sortByUpdatedAt([
-            ...(current ?? []),
-            ...loaded.filter(
-              (document) => !known.has(document.id) && !deletedIds.current.has(document.id),
-            ),
-          ])
+          return {
+            status: 'ready',
+            documents: sortByUpdatedAt([
+              ...current.documents,
+              ...loaded.filter(
+                (document) => !known.has(document.id) && !deletedIds.current.has(document.id),
+              ),
+            ]),
+          }
         })
       })
       .catch(() => {
         if (active) {
-          setFailed(true)
+          setList((current) => ({ ...current, status: 'error' }))
         }
       })
 
@@ -55,21 +64,25 @@ export function useDocumentsList() {
     }
   }, [])
 
-  const upsert = useCallback((saved: AnalysisDocument) => {
+  const upsert = useCallback((saved: AnalysisDocumentSummary) => {
     if (deletedIds.current.has(saved.id)) {
       return
     }
 
-    setDocuments((current) =>
-      sortByUpdatedAt([saved, ...(current ?? []).filter((document) => document.id !== saved.id)]),
-    )
+    setList((current) => ({
+      ...current,
+      documents: sortByUpdatedAt([
+        saved,
+        ...current.documents.filter((document) => document.id !== saved.id),
+      ]),
+    }))
   }, [])
 
   const rename = useCallback(
     async (id: string, title: string) => {
       const updated = await updateDocument(id, { title })
       upsert(updated)
-      setRenamed(updated)
+      renameListeners.current.forEach((listener) => listener(updated))
     },
     [upsert],
   )
@@ -84,17 +97,28 @@ export function useDocumentsList() {
       throw error
     }
 
-    setDocuments((current) => (current ?? []).filter((document) => document.id !== id))
+    setList((current) => ({
+      ...current,
+      documents: current.documents.filter((document) => document.id !== id),
+    }))
   }, [])
 
   const isDeleted = useCallback((id: string) => deletedIds.current.has(id), [])
 
+  const subscribeRename = useCallback((listener: (document: AnalysisDocumentSummary) => void) => {
+    renameListeners.current.add(listener)
+
+    return () => {
+      renameListeners.current.delete(listener)
+    }
+  }, [])
+
   const sync = useMemo<DocumentsSync>(
-    () => ({ upsert, isDeleted, renamed }),
-    [upsert, isDeleted, renamed],
+    () => ({ upsert, isDeleted, subscribeRename }),
+    [upsert, isDeleted, subscribeRename],
   )
 
-  return { documents, failed, sync, rename, remove }
+  return { status: list.status, documents: list.documents, sync, rename, remove }
 }
 
 export type DocumentsListController = ReturnType<typeof useDocumentsList>

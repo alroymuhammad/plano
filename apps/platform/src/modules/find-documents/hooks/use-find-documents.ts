@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiRequestError } from '../../../lib/api'
-import { userStorageKey } from '../../../lib/user-storage'
+import { readStoredItem, userStorageKey, writeStoredItem } from '../../../lib/user-storage'
 import { findDocuments } from '../client'
 import type { FindDocumentsState, LevelFilter } from '../types'
 
@@ -19,7 +19,7 @@ function loadRecentSearches(storageKey: string | null): string[] {
   }
 
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+    const parsed: unknown = JSON.parse(readStoredItem(storageKey) ?? '[]')
 
     if (!Array.isArray(parsed)) {
       return []
@@ -41,11 +41,7 @@ function saveRecentSearches(storageKey: string | null, searches: string[]) {
     return
   }
 
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(searches))
-  } catch {
-    return
-  }
+  writeStoredItem(storageKey, JSON.stringify(searches))
 }
 
 export function useFindDocuments(userId: string | null) {

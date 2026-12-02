@@ -1,9 +1,12 @@
-export type AnalysisDocument = {
+export type AnalysisDocumentSummary = {
   id: string
   title: string
-  content: string
   createdAt: string
   updatedAt: string
+}
+
+export type AnalysisDocument = AnalysisDocumentSummary & {
+  content: string
 }
 
 export type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'

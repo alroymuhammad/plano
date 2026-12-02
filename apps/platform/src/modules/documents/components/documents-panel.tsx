@@ -23,7 +23,7 @@ import { ChevronLeft, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { formatUpdatedAt } from '../../../lib/format'
 import type { DocumentsListController } from '../hooks/use-documents-list'
-import type { AnalysisDocument } from '../types'
+import type { AnalysisDocumentSummary } from '../types'
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -40,7 +40,7 @@ function RenameDocumentDialog({
   onRename,
   onClose,
 }: {
-  document: AnalysisDocument
+  document: AnalysisDocumentSummary
   onRename: (id: string, title: string) => Promise<void>
   onClose: () => void
 }) {
@@ -125,7 +125,7 @@ function DeleteDocumentDialog({
   onDelete,
   onClose,
 }: {
-  document: AnalysisDocument
+  document: AnalysisDocumentSummary
   onDelete: (id: string) => Promise<void>
   onClose: () => void
 }) {
@@ -150,22 +150,20 @@ export function DocumentsPanel({
   onBack: () => void
   onDelete: (id: string) => Promise<void>
 }) {
-  const { documents, failed, rename } = documentsList
+  const { status, documents, rename } = documentsList
   const [query, setQuery] = useState('')
-  const [renaming, setRenaming] = useState<AnalysisDocument | null>(null)
-  const [deleting, setDeleting] = useState<AnalysisDocument | null>(null)
+  const [renaming, setRenaming] = useState<AnalysisDocumentSummary | null>(null)
+  const [deleting, setDeleting] = useState<AnalysisDocumentSummary | null>(null)
   const needle = query.trim().toLowerCase()
-  const matches = (documents ?? []).filter((document) =>
-    document.title.toLowerCase().includes(needle),
-  )
+  const matches = documents.filter((document) => document.title.toLowerCase().includes(needle))
 
   let notice = ''
 
-  if (failed && !documents) {
+  if (status === 'error' && documents.length === 0) {
     notice = 'Couldn’t load your documents.'
-  } else if (documents && documents.length === 0) {
+  } else if (status === 'ready' && documents.length === 0) {
     notice = 'No documents yet. Add a title to a new document to save it here.'
-  } else if (documents && matches.length === 0) {
+  } else if (documents.length > 0 && matches.length === 0) {
     notice = `No documents match “${query.trim()}”.`
   }
 
@@ -212,7 +210,7 @@ export function DocumentsPanel({
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex w-64 flex-col gap-0.5 px-3 pb-3">
-          {!documents && !failed && (
+          {status === 'loading' && documents.length === 0 && (
             <div className="flex justify-center py-6 text-[#5E7287]">
               <Spinner className="size-4" />
             </div>

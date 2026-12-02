@@ -5,7 +5,8 @@ export type Draft = { title: string; content: string }
 export type DraftPatch = { title?: string; content?: string }
 
 export type DraftPhase =
-  | { kind: 'new' }
+  | { kind: 'empty' }
+  | { kind: 'untitled' }
   | { kind: 'dirty'; id: string | null }
   | { kind: 'creating'; sent: Draft }
   | { kind: 'saving'; id: string; sent: Draft }
@@ -31,12 +32,18 @@ export type DraftEvent =
 
 export function initialDraftState(document: AnalysisDocument | null): DraftState {
   if (!document) {
-    return { draft: { title: '', content: '' }, saved: null, phase: { kind: 'new' } }
+    return { draft: { title: '', content: '' }, saved: null, phase: { kind: 'empty' } }
   }
 
   const draft = { title: document.title, content: document.content }
 
   return { draft, saved: draft, phase: { kind: 'clean', id: document.id } }
+}
+
+export function restoreDraftState(document: AnalysisDocument | null, stashed: Draft): DraftState {
+  const initial = initialDraftState(document)
+
+  return { ...initial, draft: stashed, phase: afterEdit(initial.phase, stashed) }
 }
 
 export function patchOf(saved: Draft | null, draft: Draft): DraftPatch {
@@ -55,16 +62,24 @@ export function patchOf(saved: Draft | null, draft: Draft): DraftPatch {
 }
 
 export function documentIdOf(phase: DraftPhase): string | null {
-  if (phase.kind === 'new' || phase.kind === 'creating') {
-    return null
+  switch (phase.kind) {
+    case 'empty':
+    case 'untitled':
+    case 'creating':
+      return null
+    case 'dirty':
+    case 'saving':
+    case 'clean':
+    case 'error':
+    case 'deleted':
+      return phase.id
   }
-
-  return phase.id
 }
 
 export function saveStatusOf(phase: DraftPhase): SaveStatus {
   switch (phase.kind) {
-    case 'new':
+    case 'empty':
+    case 'untitled':
     case 'deleted':
       return 'idle'
     case 'dirty':
@@ -79,6 +94,48 @@ export function saveStatusOf(phase: DraftPhase): SaveStatus {
   }
 }
 
+export function hasUnsavedDraft(phase: DraftPhase): boolean {
+  switch (phase.kind) {
+    case 'untitled':
+    case 'dirty':
+    case 'creating':
+    case 'saving':
+    case 'error':
+      return true
+    case 'empty':
+    case 'clean':
+    case 'deleted':
+      return false
+  }
+}
+
+export type FlushOutcome = 'pending' | 'saved' | 'unsaved'
+
+function holdsText(draft: Draft) {
+  return draft.title.trim() !== '' || draft.content.trim() !== ''
+}
+
+/** Whether the draft can be left without losing edits. A save still to be sent or in flight is pending. */
+export function flushOutcomeOf(state: DraftState): FlushOutcome {
+  switch (state.phase.kind) {
+    case 'dirty':
+    case 'creating':
+    case 'saving':
+      return 'pending'
+    case 'error':
+    case 'untitled':
+      return 'unsaved'
+    case 'empty':
+    case 'clean':
+    case 'deleted':
+      return 'saved'
+  }
+}
+
+function uncreatedPhase(draft: Draft): DraftPhase {
+  return holdsText(draft) ? { kind: 'untitled' } : { kind: 'empty' }
+}
+
 function afterEdit(phase: DraftPhase, draft: Draft): DraftPhase {
   switch (phase.kind) {
     case 'creating':
@@ -87,13 +144,14 @@ function afterEdit(phase: DraftPhase, draft: Draft): DraftPhase {
       return phase
     case 'clean':
       return { kind: 'dirty', id: phase.id }
-    case 'new':
+    case 'empty':
+    case 'untitled':
     case 'dirty':
     case 'error': {
-      const id = phase.kind === 'new' ? null : phase.id
+      const id = phase.kind === 'empty' || phase.kind === 'untitled' ? null : phase.id
 
       if (id === null && !draft.title.trim()) {
-        return { kind: 'new' }
+        return uncreatedPhase(draft)
       }
 
       return { kind: 'dirty', id }
@@ -150,7 +208,7 @@ export function draftReducer(state: DraftState, event: DraftEvent): DraftState {
 
       if (phase.id === null) {
         if (!state.draft.title.trim()) {
-          return { ...state, phase: { kind: 'new' } }
+          return { ...state, phase: uncreatedPhase(state.draft) }
         }
 
         return { ...state, phase: { kind: 'creating', sent: state.draft } }

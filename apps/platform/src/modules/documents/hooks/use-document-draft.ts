@@ -1,9 +1,10 @@
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { createDocument, updateDocument } from '../client'
+import { clearStashOnSettled, openDraftState, stashUnsavedDraft } from '../draft-stash'
 import {
   documentIdOf,
   draftReducer,
-  initialDraftState,
+  flushOutcomeOf,
   patchOf,
   saveStatusOf,
   type Draft,
@@ -36,11 +37,13 @@ type Handlers = {
   onCreated?: (document: AnalysisDocument) => void
 }
 
-function createDraftEngine(document: AnalysisDocument | null) {
-  let state = initialDraftState(document)
+function createDraftEngine(document: AnalysisDocument | null, userId: string | null) {
+  let state = openDraftState(userId, document)
   let attached = false
+  let detachSaves = true
   let timer: ReturnType<typeof setTimeout> | undefined
   let handlers: Handlers = { sync: { upsert: () => {}, isDeleted: () => false } }
+  let flushWaiters: Array<(saved: boolean) => void> = []
   const listeners = new Set<() => void>()
 
   function schedule() {
@@ -59,9 +62,31 @@ function createDraftEngine(document: AnalysisDocument | null) {
       return
     }
 
+    clearStashOnSettled(userId, state.phase, next.phase)
     state = next
     schedule()
     listeners.forEach((listener) => listener())
+    settleFlush()
+  }
+
+  function settleFlush() {
+    if (flushWaiters.length === 0) {
+      return
+    }
+
+    const outcome = flushOutcomeOf(state)
+
+    if (outcome === 'pending') {
+      if (state.phase.kind === 'dirty') {
+        save()
+      }
+
+      return
+    }
+
+    const waiters = flushWaiters
+    flushWaiters = []
+    waiters.forEach((resolve) => resolve(outcome === 'saved'))
   }
 
   async function create(sent: Draft) {
@@ -133,7 +158,7 @@ function createDraftEngine(document: AnalysisDocument | null) {
   }
 
   function saveWhenDetached() {
-    if (!attached && state.phase.kind === 'dirty') {
+    if (!attached && detachSaves && state.phase.kind === 'dirty') {
       save()
     }
   }
@@ -158,13 +183,24 @@ function createDraftEngine(document: AnalysisDocument | null) {
     setHandlers(next: Handlers) {
       handlers = next
     },
+    setCanSaveOnDetach(next: boolean) {
+      detachSaves = next
+    },
     attach() {
       attached = true
       schedule()
     },
     detach() {
       attached = false
-      save()
+      clearTimeout(timer)
+
+      if (detachSaves && state.phase.kind === 'dirty') {
+        save()
+      }
+    },
+    stash(targetUserId: string) {
+      detachSaves = false
+      stashUnsavedDraft(targetUserId, state)
     },
     dispatch,
     changeTitle,
@@ -182,26 +218,45 @@ function createDraftEngine(document: AnalysisDocument | null) {
       dispatch({ type: 'titleCommitted' })
       save()
     },
+    flush() {
+      return new Promise<boolean>((resolve) => {
+        flushWaiters.push(resolve)
+
+        if (state.phase.kind === 'error') {
+          save()
+        }
+
+        settleFlush()
+      })
+    },
     getContext: () => state.draft,
   }
 }
 
 export function useDocumentDraft({
   document,
+  userId,
+  expiredUserId,
+  canSaveOnDetach,
   onCreated,
 }: {
   document: AnalysisDocument | null
+  userId: string | null
+  expiredUserId: string | null
+  canSaveOnDetach: boolean
   onCreated?: (document: AnalysisDocument) => void
 }) {
-  const [engine] = useState(() => createDraftEngine(document))
+  const [engine] = useState(() => createDraftEngine(document, userId))
   const sync = useContext(DocumentsSyncContext)
-  const { renamed } = sync
-  const appliedRename = useRef(renamed)
   const { draft, phase } = useSyncExternalStore(engine.subscribe, engine.getState)
 
   useEffect(() => {
     engine.setHandlers({ sync, onCreated })
   })
+
+  useEffect(() => {
+    engine.setCanSaveOnDetach(canSaveOnDetach)
+  }, [engine, canSaveOnDetach])
 
   useEffect(() => {
     engine.attach()
@@ -210,17 +265,18 @@ export function useDocumentDraft({
   }, [engine])
 
   useEffect(() => {
-    if (
-      !renamed ||
-      renamed === appliedRename.current ||
-      renamed.id !== documentIdOf(engine.getState().phase)
-    ) {
-      return
+    if (expiredUserId) {
+      engine.stash(expiredUserId)
     }
+  }, [engine, expiredUserId])
 
-    appliedRename.current = renamed
-    engine.dispatch({ type: 'renamed', title: renamed.title })
-  }, [engine, renamed])
+  useEffect(() => {
+    return sync.subscribeRename((renamed) => {
+      if (renamed.id === documentIdOf(engine.getState().phase)) {
+        engine.dispatch({ type: 'renamed', title: renamed.title })
+      }
+    })
+  }, [engine, sync])
 
   return {
     title: draft.title,
@@ -229,6 +285,7 @@ export function useDocumentDraft({
     changeTitle: engine.changeTitle,
     changeContent: engine.changeContent,
     commitTitle: engine.commitTitle,
+    flush: engine.flush,
     getContext: engine.getContext,
     appendContent: engine.appendContent,
   }

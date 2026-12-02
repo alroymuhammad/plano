@@ -6,8 +6,13 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from '@plano/ui/components/empty'
-import { Link, createFileRoute, notFound } from '@tanstack/react-router'
+import { Link, createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { getDocument } from '../../../modules/documents/client'
+import {
+  isLandingVisit,
+  landingVisit,
+  writeLastOpenedDocumentId,
+} from '../../../modules/documents/landing'
 import { useWorkspaceHeader } from '../-workspace-header'
 import { createWorkspaceErrorComponent } from '../../-error-view'
 
@@ -19,12 +24,18 @@ const DocumentLoadError = createWorkspaceErrorComponent({
 })
 
 export const Route = createFileRoute('/_authenticated/document/$documentId')({
-  loader: async ({ params }) => {
+  loader: async ({ context, params, location }) => {
     const document = await getDocument(params.documentId)
 
     if (!document) {
+      if (isLandingVisit(location.state)) {
+        throw redirect({ to: '/document', state: landingVisit() })
+      }
+
       throw notFound()
     }
+
+    writeLastOpenedDocumentId(context.auth.userId, document.id)
 
     return document
   },

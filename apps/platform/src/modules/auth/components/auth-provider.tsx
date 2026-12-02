@@ -1,126 +1,170 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import { clearUserStorage } from '../../../lib/user-storage'
 import { authClient } from '../client'
 import { AuthContext } from '../hooks/use-auth'
-import type { AuthContextValue } from '../hooks/use-auth'
+import type { AuthContextValue, AuthResult } from '../hooks/use-auth'
+import {
+  AUTH_CHECK_DELAYS_MS,
+  authReducer,
+  initialAuthState,
+  sessionEventOf,
+  type AuthEvent,
+} from '../state'
 
 const SIGN_OUT_UNREACHABLE = 'Unable to reach the server to sign out'
+const SIGN_IN_UNREACHABLE = 'Couldn’t reach Plano. Check your connection and try again.'
+const SIGNED_IN_CHANNEL = 'plano.auth.signed-in'
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const { data, isPending, refetch } = authClient.useSession()
-  const [clearedSessionId, setClearedSessionId] = useState<string | null>(null)
-  const commitWaiters = useRef<Array<() => void>>([])
-  const [commitCount, setCommitCount] = useState(0)
+  const [state, dispatch] = useReducer(authReducer, initialAuthState)
+  const { data, error, isPending, isRefetching, refetch } = authClient.useSession()
+  const retryAttempt = state.status === 'unknown' && state.attempt > 0 ? state.attempt : null
+  const signedInChannel = useRef<BroadcastChannel | null>(null)
+  const signOutInFlight = useRef<Promise<AuthResult> | null>(null)
 
   useEffect(() => {
-    const waiters = commitWaiters.current
-    commitWaiters.current = []
-    waiters.forEach((resolve) => resolve())
-  }, [commitCount])
+    const event = sessionEventOf({ data, error, isPending, isRefetching })
 
-  const flushCommit = useCallback(
-    () =>
-      new Promise<void>((resolve) => {
-        commitWaiters.current.push(resolve)
-        setCommitCount((count) => count + 1)
-      }),
-    [],
-  )
+    if (event) {
+      dispatch(event)
+    }
+  }, [data, error, isPending, isRefetching])
 
-  const syncSession = useCallback(async () => {
-    await refetch()
-    await flushCommit()
-  }, [refetch, flushCommit])
+  useEffect(() => {
+    if (retryAttempt === null) {
+      return
+    }
 
-  const currentSessionId = data?.session.id ?? null
+    const timer = window.setTimeout(() => void refetch(), AUTH_CHECK_DELAYS_MS[retryAttempt])
 
-  const clearSession = useCallback(async () => {
-    clearUserStorage()
-    setClearedSessionId(currentSessionId)
-    await flushCommit()
-  }, [currentSessionId, flushCommit])
+    return () => window.clearTimeout(timer)
+  }, [retryAttempt, refetch])
+
+  useEffect(() => {
+    const channel = new BroadcastChannel(SIGNED_IN_CHANNEL)
+    channel.onmessage = () => authClient.$store.notify('$sessionSignal')
+    signedInChannel.current = channel
+
+    return () => channel.close()
+  }, [])
+
+  const commit = useCallback((event: AuthEvent) => flushSync(() => dispatch(event)), [])
+
+  const adoptSession = useCallback(async (): Promise<AuthResult> => {
+    try {
+      await refetch()
+    } catch {
+      return { error: SIGN_IN_UNREACHABLE }
+    }
+
+    const next = authClient.$store.atoms.session.get()
+
+    if (next.isPending || next.isRefetching || next.error || !next.data?.session) {
+      return { error: SIGN_IN_UNREACHABLE }
+    }
+
+    commit({ type: 'signedIn', user: next.data.user, session: next.data.session })
+    signedInChannel.current?.postMessage('signedIn')
+    return {}
+  }, [commit, refetch])
 
   const signIn = useCallback<AuthContextValue['signIn']>(
     async (input) => {
-      const { error } = await authClient.signIn.email({
+      const { error: signInError } = await authClient.signIn.email({
         ...input,
         fetchOptions: { disableSignal: true },
       })
 
-      if (error) {
-        return { error: error.message ?? 'Unable to sign in' }
+      if (signInError) {
+        return { error: signInError.message ?? 'Unable to sign in' }
       }
 
-      setClearedSessionId(null)
-      await syncSession()
-      return {}
+      return adoptSession()
     },
-    [syncSession],
+    [adoptSession],
   )
 
   const signUp = useCallback<AuthContextValue['signUp']>(
     async (input) => {
-      const { error } = await authClient.signUp.email({
+      const { error: signUpError } = await authClient.signUp.email({
         ...input,
         fetchOptions: { disableSignal: true },
       })
 
-      if (error) {
-        return { error: error.message ?? 'Unable to create account' }
+      if (signUpError) {
+        return { error: signUpError.message ?? 'Unable to create account' }
       }
 
-      setClearedSessionId(null)
-      await syncSession()
-      return {}
+      return adoptSession()
     },
-    [syncSession],
+    [adoptSession],
   )
 
-  const signOut = useCallback<AuthContextValue['signOut']>(async () => {
-    let serverError: string | undefined
+  const signOut = useCallback<AuthContextValue['signOut']>(() => {
+    if (signOutInFlight.current) {
+      return signOutInFlight.current
+    }
 
-    try {
-      const { error } = await authClient.signOut({ fetchOptions: { disableSignal: true } })
+    const run = (async (): Promise<AuthResult> => {
+      commit({ type: 'signOutStarted' })
 
-      if (error) {
-        serverError = error.message ?? SIGN_OUT_UNREACHABLE
+      let serverError: string | undefined
+
+      try {
+        const { error: signOutError } = await authClient.signOut()
+
+        if (signOutError) {
+          serverError = signOutError.message ?? SIGN_OUT_UNREACHABLE
+        }
+      } catch {
+        serverError = SIGN_OUT_UNREACHABLE
       }
-    } catch {
-      serverError = SIGN_OUT_UNREACHABLE
-    }
 
-    clearUserStorage()
-    setClearedSessionId(currentSessionId)
+      clearUserStorage()
 
-    try {
-      await refetch()
-    } catch {
-      serverError ??= SIGN_OUT_UNREACHABLE
-    }
+      if (!serverError) {
+        void refetch()
+      }
 
-    await flushCommit()
+      commit({ type: 'signedOut', failed: Boolean(serverError) })
 
-    if (serverError) {
-      return { error: serverError }
-    }
+      if (serverError) {
+        return { error: serverError }
+      }
 
-    return {}
-  }, [currentSessionId, refetch, flushCommit])
+      return {}
+    })().finally(() => {
+      signOutInFlight.current = null
+    })
 
-  const activeSession = data && data.session.id !== clearedSessionId ? data : null
+    signOutInFlight.current = run
+    return run
+  }, [commit, refetch])
+
+  const expire = useCallback(() => commit({ type: 'unauthorized' }), [commit])
+  const retry = useCallback(() => {
+    dispatch({ type: 'retryRequested' })
+    void refetch()
+  }, [refetch])
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      isAuthenticated: activeSession !== null,
-      isLoading: isPending,
-      user: activeSession?.user ?? null,
-      session: activeSession?.session ?? null,
+      state,
+      status: state.status,
+      isAuthenticated: state.status === 'authenticated' || state.status === 'signingOut',
+      user: state.status === 'authenticated' || state.status === 'signingOut' ? state.user : null,
+      userId: state.status === 'authenticated' ? state.user.id : null,
+      expiredUserId: state.status === 'expired' ? state.lastUserId : null,
+      session:
+        state.status === 'authenticated' || state.status === 'signingOut' ? state.session : null,
       signIn,
       signUp,
       signOut,
-      clearSession,
+      expire,
+      retry,
     }),
-    [activeSession, isPending, signIn, signUp, signOut, clearSession],
+    [state, signIn, signUp, signOut, expire, retry],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

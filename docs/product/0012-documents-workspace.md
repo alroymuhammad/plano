@@ -1,6 +1,6 @@
 # 0012 — Analysis Documents workspace and sidebar navigation
 
-Status: accepted
+Status: accepted (landing rule superseded by 0018)
 Date: 2026-11-29
 
 ## Problem
