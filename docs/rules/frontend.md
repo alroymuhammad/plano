@@ -24,6 +24,7 @@ apps/platform/src/
 - Call the API through `apiJson` from `src/lib/api.ts` with `/api/*` paths (Vite proxies to the API in dev). Streams use `apiFetch` from the same file. Failed calls throw `ApiRequestError`, and expired sessions are detected with `isUnauthorizedError`. Module clients don't define their own error classes.
 - Auth goes through `authClient` from `src/modules/auth/client.ts` (decision 0006).
 - Route protection uses TanStack Router pathless layouts (`src/routes/_authenticated/` and `src/routes/_auth/`) backed by a reactive `AuthProvider` passed into `<RouterProvider context={{ auth }} />`, with `router.invalidate()` on auth changes (decision 0032).
+- Auth state is `auth.status` (`unknown`, `unreachable`, `authenticated`, `anonymous`, `expired`), one reducer in `modules/auth/state.ts`. Routes read `auth.isAuthenticated`. Don't render the router while the status is `unknown` or `unreachable`. Report a 401 with `auth.expire()` and Retry with `auth.retry()` (decision 0048).
 - Shared UI primitives come from `@plano/ui/components/*` instead of raw HTML form controls.
 - Server state lives in hooks inside the module; keep components dumb.
 - Cross-module reuse of generic UI goes to `packages/ui`, not module-to-module imports.
