@@ -3,12 +3,19 @@ import type { AuthSession } from './client'
 /** Delay before each check. Check 0 is the boot check started by client.ts, so it waits for nothing. */
 export const AUTH_CHECK_DELAYS_MS = [0, 500, 1000, 1500, 2000]
 
+export type SignOutOutcome = 'none' | 'clean' | 'failed'
+
 export type AuthState =
   | { status: 'unknown'; attempt: number }
   | { status: 'unreachable' }
   | { status: 'authenticated'; user: AuthSession['user']; session: AuthSession['session'] }
-  | { status: 'anonymous' }
-  | { status: 'expired' }
+  | {
+      status: 'signingOut'
+      user: AuthSession['user'] | null
+      session: AuthSession['session'] | null
+    }
+  | { status: 'anonymous'; signOutOutcome: SignOutOutcome }
+  | { status: 'expired'; lastUserId: string }
 
 export type AuthStatus = AuthState['status']
 
@@ -18,7 +25,8 @@ export type AuthEvent =
   | { type: 'sessionFailed' }
   | { type: 'retryRequested' }
   | { type: 'signedIn'; user: AuthSession['user']; session: AuthSession['session'] }
-  | { type: 'signedOut' }
+  | { type: 'signOutStarted' }
+  | { type: 'signedOut'; failed?: boolean }
   | { type: 'unauthorized' }
 
 export const initialAuthState: AuthState = { status: 'unknown', attempt: 0 }
@@ -53,6 +61,35 @@ export function sessionEventOf(query: SessionQuery): AuthEvent | null {
     : { type: 'sessionMissing' }
 }
 
+export function shouldInvalidateRouter(from: AuthStatus, to: AuthStatus): boolean {
+  if (from === to || from === 'unknown' || from === 'unreachable') {
+    return false
+  }
+
+  return to === 'authenticated' || to === 'expired' || to === 'anonymous'
+}
+
+export function unauthenticatedRedirectSearch(
+  state: AuthState,
+  locationHref: string,
+): { redirect?: string; notice?: 'expired' | 'signout-error' } {
+  if (state.status === 'expired') {
+    return { redirect: locationHref, notice: 'expired' }
+  }
+
+  if (state.status === 'anonymous') {
+    if (state.signOutOutcome === 'failed') {
+      return { notice: 'signout-error' }
+    }
+
+    if (state.signOutOutcome === 'clean') {
+      return {}
+    }
+  }
+
+  return { redirect: locationHref }
+}
+
 export function authReducer(state: AuthState, event: AuthEvent): AuthState {
   switch (state.status) {
     case 'unknown':
@@ -61,10 +98,10 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
       return event.type === 'retryRequested' ? { status: 'unknown', attempt: 0 } : state
     case 'authenticated':
       return reduceAuthenticated(state, event)
+    case 'signingOut':
+      return event.type === 'signedOut' ? signedOutState(event) : state
     case 'anonymous':
-      return event.type === 'signedIn' || event.type === 'sessionFound'
-        ? signedInState(event)
-        : state
+      return reduceAnonymous(state, event)
     case 'expired':
       return reduceExpired(state, event)
   }
@@ -78,7 +115,7 @@ function reduceUnknown(
     case 'sessionFound':
       return signedInState(event)
     case 'sessionMissing':
-      return { status: 'anonymous' }
+      return { status: 'anonymous', signOutOutcome: 'none' }
     case 'sessionFailed':
     case 'unauthorized':
       return nextCheckState(state.attempt + 1)
@@ -102,11 +139,33 @@ function reduceAuthenticated(
   switch (event.type) {
     case 'sessionMissing':
     case 'unauthorized':
-      return { status: 'expired' }
+      return { status: 'expired', lastUserId: state.user.id }
     case 'sessionFound':
-      return event.user.id === state.user.id ? state : { status: 'expired' }
+      return event.user.id === state.user.id
+        ? state
+        : { status: 'expired', lastUserId: state.user.id }
+    case 'signedIn':
+      return event.user.id === state.user.id && event.session.id === state.session.id
+        ? state
+        : signedInState(event)
+    case 'signOutStarted':
+      return { status: 'signingOut', user: state.user, session: state.session }
     case 'signedOut':
-      return { status: 'anonymous' }
+      return signedOutState(event)
+    default:
+      return state
+  }
+}
+
+function reduceAnonymous(
+  state: Extract<AuthState, { status: 'anonymous' }>,
+  event: AuthEvent,
+): AuthState {
+  switch (event.type) {
+    case 'signedIn':
+      return signedInState(event)
+    case 'sessionFound':
+      return state.signOutOutcome === 'failed' ? state : signedInState(event)
     default:
       return state
   }
@@ -117,8 +176,10 @@ function reduceExpired(state: AuthState, event: AuthEvent): AuthState {
     case 'signedIn':
     case 'sessionFound':
       return signedInState(event)
+    case 'signOutStarted':
+      return { status: 'signingOut', user: null, session: null }
     case 'signedOut':
-      return { status: 'anonymous' }
+      return signedOutState(event)
     default:
       return state
   }
@@ -129,4 +190,8 @@ function signedInState(event: {
   session: AuthSession['session']
 }): AuthState {
   return { status: 'authenticated', user: event.user, session: event.session }
+}
+
+function signedOutState(event: { failed?: boolean }): AuthState {
+  return { status: 'anonymous', signOutOutcome: event.failed ? 'failed' : 'clean' }
 }

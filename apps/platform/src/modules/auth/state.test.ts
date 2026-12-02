@@ -6,6 +6,8 @@ import {
   authReducer,
   initialAuthState,
   sessionEventOf,
+  shouldInvalidateRouter,
+  unauthenticatedRedirectSearch,
   type AuthEvent,
   type AuthState,
   type SessionQuery,
@@ -15,6 +17,10 @@ const user = { id: 'user-1', email: 'analyst@example.com' } as AuthSession['user
 const session = { id: 'session-1', userId: 'user-1' } as AuthSession['session']
 const found: AuthEvent = { type: 'sessionFound', user, session }
 const authenticated: AuthState = { status: 'authenticated', user, session }
+const anonymousNone: AuthState = { status: 'anonymous', signOutOutcome: 'none' }
+const anonymousClean: AuthState = { status: 'anonymous', signOutOutcome: 'clean' }
+const anonymousFailed: AuthState = { status: 'anonymous', signOutOutcome: 'failed' }
+const expiredUser1: AuthState = { status: 'expired', lastUserId: 'user-1' }
 
 function run(state: AuthState, events: AuthEvent[]): AuthState {
   return events.reduce(authReducer, state)
@@ -54,7 +60,7 @@ describe('authReducer: boot check', () => {
   })
 
   it('a successful check with no session is the only way to anonymous', () => {
-    assert.deepEqual(run(initialAuthState, [{ type: 'sessionMissing' }]), { status: 'anonymous' })
+    assert.deepEqual(run(initialAuthState, [{ type: 'sessionMissing' }]), anonymousNone)
   })
 
   it('a successful check with a session is authenticated, even after earlier failures', () => {
@@ -89,30 +95,65 @@ describe('authReducer: retry', () => {
 })
 
 describe('authReducer: authenticated', () => {
-  it('a background "no session" moves to expired, not anonymous', () => {
-    assert.deepEqual(run(authenticated, [{ type: 'sessionMissing' }]), { status: 'expired' })
+  it('a background "no session" moves to expired with lastUserId, not anonymous', () => {
+    assert.deepEqual(run(authenticated, [{ type: 'sessionMissing' }]), expiredUser1)
   })
 
   it('a background failed check keeps the Analyst authenticated', () => {
     assert.deepEqual(run(authenticated, [{ type: 'sessionFailed' }]), authenticated)
   })
 
-  it('an unauthorized response moves to expired', () => {
-    assert.deepEqual(run(authenticated, [{ type: 'unauthorized' }]), { status: 'expired' })
+  it('an unauthorized response moves to expired with lastUserId', () => {
+    assert.deepEqual(run(authenticated, [{ type: 'unauthorized' }]), expiredUser1)
   })
 
   it('sign-out moves to anonymous', () => {
-    assert.deepEqual(run(authenticated, [{ type: 'signedOut' }]), { status: 'anonymous' })
+    assert.deepEqual(run(authenticated, [{ type: 'signedOut' }]), anonymousClean)
+    assert.deepEqual(run(authenticated, [{ type: 'signedOut', failed: true }]), anonymousFailed)
+  })
+})
+
+describe('authReducer: signingOut', () => {
+  it('enters signingOut and ignores unauthorized, missing, failed, or found results until signedOut', () => {
+    const signingOut = authReducer(authenticated, { type: 'signOutStarted' })
+
+    assert.deepEqual(signingOut, { status: 'signingOut', user, session })
+
+    const ignoredEvents: AuthEvent[] = [
+      { type: 'unauthorized' },
+      { type: 'sessionMissing' },
+      { type: 'sessionFailed' },
+      found,
+      { type: 'signedIn', user, session },
+      { type: 'signOutStarted' },
+      { type: 'retryRequested' },
+    ]
+
+    for (const event of ignoredEvents) {
+      assert.equal(authReducer(signingOut, event), signingOut, `signingOut + ${event.type}`)
+    }
+
+    assert.deepEqual(authReducer(signingOut, { type: 'signedOut' }), anonymousClean)
+    assert.deepEqual(authReducer(signingOut, { type: 'signedOut', failed: true }), anonymousFailed)
   })
 })
 
 describe('authReducer: background session results', () => {
   it('a session found while anonymous (signed in in another tab) is authenticated', () => {
-    assert.deepEqual(run({ status: 'anonymous' }, [found]), authenticated)
+    assert.deepEqual(run(anonymousNone, [found]), authenticated)
+    assert.deepEqual(run(anonymousClean, [found]), authenticated)
+  })
+
+  it('a session found while anonymous after a failed sign-out is ignored', () => {
+    assert.equal(authReducer(anonymousFailed, found), anonymousFailed)
+    assert.deepEqual(
+      authReducer(anonymousFailed, { type: 'signedIn', user, session }),
+      authenticated,
+    )
   })
 
   it('a session found while expired is authenticated', () => {
-    assert.deepEqual(run({ status: 'expired' }, [found]), authenticated)
+    assert.deepEqual(run(expiredUser1, [found]), authenticated)
   })
 
   it('a session found for the same user keeps the Analyst authenticated', () => {
@@ -122,13 +163,13 @@ describe('authReducer: background session results', () => {
     assert.equal(state.status, 'authenticated')
   })
 
-  it('a session found for a different user moves to expired', () => {
+  it('a session found for a different user moves to expired with the previous lastUserId', () => {
     const otherUser = { id: 'user-2', email: 'other@example.com' } as AuthSession['user']
     const otherSession = { id: 'session-3', userId: 'user-2' } as AuthSession['session']
 
     assert.deepEqual(
       run(authenticated, [{ type: 'sessionFound', user: otherUser, session: otherSession }]),
-      { status: 'expired' },
+      expiredUser1,
     )
   })
 })
@@ -137,34 +178,72 @@ describe('authReducer: signing in and out', () => {
   it('signed in from anonymous or expired is authenticated', () => {
     const signedIn: AuthEvent = { type: 'signedIn', user, session }
 
-    assert.deepEqual(run({ status: 'anonymous' }, [signedIn]), authenticated)
-    assert.deepEqual(run({ status: 'expired' }, [signedIn]), authenticated)
+    assert.deepEqual(run(anonymousNone, [signedIn]), authenticated)
+    assert.deepEqual(run(expiredUser1, [signedIn]), authenticated)
   })
 
   it('signed out from expired is anonymous', () => {
-    assert.deepEqual(run({ status: 'expired' }, [{ type: 'signedOut' }]), { status: 'anonymous' })
+    assert.deepEqual(run(expiredUser1, [{ type: 'signedOut' }]), anonymousClean)
+    assert.deepEqual(
+      run(expiredUser1, [{ type: 'signOutStarted' }, { type: 'signedOut', failed: true }]),
+      anonymousFailed,
+    )
   })
 })
 
 describe('authReducer: illegal events', () => {
   it('leave the state unchanged', () => {
+    const sameSignedIn: AuthEvent = { type: 'signedIn', user, session }
     const cases: Array<[AuthState, AuthEvent]> = [
       [{ status: 'unknown', attempt: 2 }, { type: 'signedOut' }],
+      [{ status: 'unknown', attempt: 2 }, { type: 'signOutStarted' }],
       [{ status: 'unknown', attempt: 2 }, { type: 'retryRequested' }],
       [{ status: 'unreachable' }, { type: 'sessionFound', user, session }],
       [{ status: 'unreachable' }, { type: 'signedOut' }],
-      [{ status: 'anonymous' }, { type: 'unauthorized' }],
-      [{ status: 'anonymous' }, { type: 'retryRequested' }],
-      [{ status: 'anonymous' }, { type: 'sessionFailed' }],
-      [{ status: 'expired' }, { type: 'unauthorized' }],
-      [{ status: 'expired' }, { type: 'sessionFailed' }],
+      [anonymousNone, { type: 'unauthorized' }],
+      [anonymousNone, { type: 'retryRequested' }],
+      [anonymousNone, { type: 'sessionFailed' }],
+      [expiredUser1, { type: 'unauthorized' }],
+      [expiredUser1, { type: 'sessionFailed' }],
       [authenticated, { type: 'retryRequested' }],
-      [authenticated, { type: 'signedIn', user, session }],
+      [authenticated, sameSignedIn],
     ]
 
     for (const [state, event] of cases) {
       assert.equal(authReducer(state, event), state, `${state.status} + ${event.type}`)
     }
+  })
+})
+
+describe('shouldInvalidateRouter', () => {
+  it('ignores boot transitions and signingOut, and invalidates on authenticated, expired, and anonymous', () => {
+    assert.equal(shouldInvalidateRouter('unknown', 'authenticated'), false)
+    assert.equal(shouldInvalidateRouter('unknown', 'anonymous'), false)
+    assert.equal(shouldInvalidateRouter('unreachable', 'authenticated'), false)
+    assert.equal(shouldInvalidateRouter('authenticated', 'authenticated'), false)
+    assert.equal(shouldInvalidateRouter('authenticated', 'signingOut'), false)
+
+    assert.equal(shouldInvalidateRouter('anonymous', 'authenticated'), true)
+    assert.equal(shouldInvalidateRouter('expired', 'authenticated'), true)
+    assert.equal(shouldInvalidateRouter('authenticated', 'expired'), true)
+    assert.equal(shouldInvalidateRouter('signingOut', 'anonymous'), true)
+    assert.equal(shouldInvalidateRouter('authenticated', 'anonymous'), true)
+  })
+})
+
+describe('unauthenticatedRedirectSearch', () => {
+  it('builds redirect search params per auth state', () => {
+    assert.deepEqual(unauthenticatedRedirectSearch(expiredUser1, '/document/1'), {
+      redirect: '/document/1',
+      notice: 'expired',
+    })
+    assert.deepEqual(unauthenticatedRedirectSearch(anonymousFailed, '/document/1'), {
+      notice: 'signout-error',
+    })
+    assert.deepEqual(unauthenticatedRedirectSearch(anonymousClean, '/document/1'), {})
+    assert.deepEqual(unauthenticatedRedirectSearch(anonymousNone, '/document/1'), {
+      redirect: '/document/1',
+    })
   })
 })
 
@@ -204,15 +283,12 @@ describe('sessionEventOf', () => {
       isRefetching: false,
     }
     const refetchStarted: SessionQuery = { ...failedRefetch, error: null, isRefetching: true }
-    const state = [failedRefetch, refetchStarted].reduce<AuthState>(
-      (current, query) => {
-        const event = sessionEventOf(query)
+    const state = [failedRefetch, refetchStarted].reduce<AuthState>((current, query) => {
+      const event = sessionEventOf(query)
 
-        return event ? authReducer(current, event) : current
-      },
-      { status: 'expired' },
-    )
+      return event ? authReducer(current, event) : current
+    }, expiredUser1)
 
-    assert.deepEqual(state, { status: 'expired' })
+    assert.deepEqual(state, expiredUser1)
   })
 })

@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { AuthProvider } from './modules/auth/components/auth-provider'
 import { useAuth } from './modules/auth/hooks/use-auth'
-import { useSessionExpiry } from './modules/auth/hooks/use-session-expiry'
+import { useAuthRouterSync } from './modules/auth/hooks/use-auth-router-sync'
 import { routeTree } from './routeTree.gen'
 
 const router = createRouter({
@@ -26,7 +26,7 @@ declare module '@tanstack/react-router' {
 function App() {
   const auth = useAuth()
 
-  useSessionExpiry(auth, router)
+  useAuthRouterSync(auth, router)
 
   if (auth.status === 'unknown') {
     return (

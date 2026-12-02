@@ -1,9 +1,10 @@
 import type { AnyRouter } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { setUnauthorizedHandler } from '../../../lib/api'
+import { shouldInvalidateRouter } from '../state'
 import type { AuthContextValue } from './use-auth'
 
-export function useSessionExpiry(auth: AuthContextValue, router: AnyRouter) {
+export function useAuthRouterSync(auth: AuthContextValue, router: AnyRouter) {
   const { status, expire } = auth
   const previousStatus = useRef(status)
 
@@ -17,14 +18,8 @@ export function useSessionExpiry(auth: AuthContextValue, router: AnyRouter) {
     const from = previousStatus.current
     previousStatus.current = status
 
-    if (from === status || from === 'unknown' || from === 'unreachable') {
-      return
+    if (shouldInvalidateRouter(from, status)) {
+      void router.invalidate()
     }
-
-    if (status === 'anonymous') {
-      return
-    }
-
-    void router.invalidate()
   }, [router, status])
 }
