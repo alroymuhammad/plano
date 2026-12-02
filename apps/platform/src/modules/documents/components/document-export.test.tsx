@@ -1,8 +1,11 @@
 import '../../../lib/test-dom'
 import assert from 'node:assert/strict'
 import { afterEach, describe, it, mock } from 'node:test'
+import { useState } from 'react'
+import type { Editor } from '@tiptap/react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { DocumentExport } from './document-editor'
+import { DocumentEditor } from './document-editor'
+import { DocumentExport } from './document-export'
 
 type Download = { fileName: string; blob: Blob }
 
@@ -23,6 +26,31 @@ function captureDownloads(): Download[] {
   return downloads
 }
 
+/** The Export menu in the top bar, next to a live editor holding the given content. */
+function renderExport({ title, content }: { title: string; content: string }) {
+  function Top() {
+    const [editor, setEditor] = useState<Editor | null>(null)
+
+    return (
+      <>
+        <DocumentExport title={title} editor={editor} />
+        <DocumentEditor
+          title={title}
+          content={content}
+          hint=""
+          onTitleChange={() => {}}
+          onTitleCommit={() => {}}
+          onTitleFocusChange={() => {}}
+          onContentChange={() => {}}
+          onEditor={setEditor}
+        />
+      </>
+    )
+  }
+
+  render(<Top />)
+}
+
 function openMenu() {
   fireEvent.pointerDown(screen.getByRole('button', { name: 'Export' }), {
     button: 0,
@@ -37,8 +65,8 @@ describe('DocumentExport', () => {
     Reflect.deleteProperty(window, 'print')
   })
 
-  it('sits directly in the header and offers Word, Markdown, and PDF', () => {
-    render(<DocumentExport title="Zoning memo" markdown="Body text." />)
+  it('sits in the top bar and offers Word, Markdown, and PDF', () => {
+    renderExport({ title: 'Zoning memo', content: 'Body text.' })
 
     assert.ok(screen.getByRole('button', { name: 'Export' }))
     openMenu()
@@ -49,6 +77,12 @@ describe('DocumentExport', () => {
     )
   })
 
+  it('is disabled until the editor exists', () => {
+    render(<DocumentExport title="Zoning memo" editor={null} />)
+
+    assert.equal(screen.getByRole('button', { name: 'Export' }).hasAttribute('disabled'), true)
+  })
+
   it('opens the browser print dialog for PDF and downloads nothing', async () => {
     const downloads = captureDownloads()
     const print = mock.fn(() => {})
@@ -56,7 +90,7 @@ describe('DocumentExport', () => {
     /* happy-dom has no window.print, so the stub is installed directly and removed after the test. */
     Object.assign(window, { print })
 
-    render(<DocumentExport title="Zoning memo" markdown="Body." />)
+    renderExport({ title: 'Zoning memo', content: 'Body.' })
     openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }))
 
@@ -73,7 +107,7 @@ describe('DocumentExport', () => {
     Object.assign(window, { print })
     document.title = 'Analyst workspace'
 
-    render(<DocumentExport title="Zoning memo" markdown="Body." />)
+    renderExport({ title: 'Zoning memo', content: 'Body.' })
     openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }))
 
@@ -90,7 +124,7 @@ describe('DocumentExport', () => {
 
     Object.assign(window, { print })
 
-    render(<DocumentExport title="  " markdown="Body." />)
+    renderExport({ title: '  ', content: 'Body.' })
     openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }))
 
@@ -98,25 +132,22 @@ describe('DocumentExport', () => {
     assert.equal(titleWhilePrinting, 'Untitled')
   })
 
-  it('downloads the current Markdown as <title>.md', async () => {
+  it('downloads the editor Markdown as <title>.md', async () => {
     const downloads = captureDownloads()
 
-    render(<DocumentExport title="Zoning memo" markdown={'## Scope\n\nBody **text** [1].'} />)
+    renderExport({ title: 'Zoning memo', content: '## Scope\n\nBody **text**.' })
     openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Markdown (.md)' }))
 
     await waitFor(() => assert.equal(downloads.length, 1))
     assert.equal(downloads[0].fileName, 'Zoning memo.md')
-    assert.equal(
-      await downloads[0].blob.text(),
-      '# Zoning memo\n\n## Scope\n\nBody **text** [1].\n',
-    )
+    assert.equal(await downloads[0].blob.text(), '# Zoning memo\n\n## Scope\n\nBody **text**.\n')
   })
 
   it('names an untitled document Untitled', async () => {
     const downloads = captureDownloads()
 
-    render(<DocumentExport title="" markdown="Body." />)
+    renderExport({ title: '', content: 'Body.' })
     openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Markdown (.md)' }))
 
@@ -125,7 +156,7 @@ describe('DocumentExport', () => {
   })
 
   it('returns focus to the Export button when the menu closes with Escape', async () => {
-    render(<DocumentExport title="Zoning memo" markdown="Body." />)
+    renderExport({ title: 'Zoning memo', content: 'Body.' })
     openMenu()
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
 

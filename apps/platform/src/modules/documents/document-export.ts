@@ -181,6 +181,35 @@ export function toDocx(title: string, markdown: string): Document {
 
   return new Document({
     title: title.trim() || undefined,
+    styles: {
+      /* The editor's type scale in points (1px = 0.75pt): Normal 16px, Subheading 20px, Title 30px. */
+      default: {
+        document: {
+          run: { size: 24 },
+          paragraph: { spacing: { after: 180, line: 408 } },
+        },
+      },
+      paragraphStyles: [
+        {
+          id: 'Title',
+          name: 'Title',
+          basedOn: 'Normal',
+          next: 'Normal',
+          quickFormat: true,
+          run: { size: 45, bold: true },
+          paragraph: { spacing: { after: 480, line: 288 } },
+        },
+        {
+          id: 'Heading2',
+          name: 'Heading 2',
+          basedOn: 'Normal',
+          next: 'Normal',
+          quickFormat: true,
+          run: { size: 30, bold: true },
+          paragraph: { spacing: { before: 480, after: 120, line: 324 } },
+        },
+      ],
+    },
     numbering: {
       config: [
         {
