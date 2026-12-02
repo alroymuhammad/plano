@@ -7,6 +7,7 @@ import {
   citationMarkdown,
   citationSegments,
   needsSourcesCard,
+  readableText,
 } from './citations'
 
 function library(overrides: Partial<LibraryChatSource> = {}): LibraryChatSource {
@@ -141,5 +142,69 @@ describe('needsSourcesCard', () => {
     assert.equal(needsSourcesCard([second, web]), false)
     assert.equal(needsSourcesCard([library({ ref: undefined, sentence: undefined })]), true)
     assert.equal(needsSourcesCard([web]), false)
+  })
+})
+
+describe('readableText', () => {
+  const web = {
+    kind: 'web',
+    title: 'Site',
+    url: 'https://www.example.go.id/tata-ruang',
+    ref: 1,
+  } as const
+
+  it('turns a Library sentence chip into a parenthetical citation', () => {
+    assert.equal(
+      readableText('KDB is 60 percent [2.3].', [library()], []),
+      'KDB is 60 percent (RDTR, Ps. 12 ayat (3), p. 42).',
+    )
+  })
+
+  it('cites a whole Passage without the ayat', () => {
+    assert.equal(readableText('Claim [1].', [first], []), 'Claim (RDTR, Ps. 12, p. 42).')
+  })
+
+  it('joins several sources in one chip into one parenthetical with semicolons', () => {
+    assert.equal(
+      readableText('Both [1][2.3].', [first, library()], []),
+      'Both (RDTR, Ps. 12, p. 42; RDTR, Ps. 12 ayat (3), p. 42).',
+    )
+  })
+
+  it('shortens the title when the document type is unknown', () => {
+    const unknown = library({
+      documentTitle: 'Dokumen internal tata ruang kawasan pesisir Surabaya timur',
+      heading: 'Bagian umum',
+      quote: 'Ketentuan umum.',
+      pageStart: 3,
+      pageEnd: 3,
+    })
+
+    assert.equal(
+      readableText('Rule [2.3].', [unknown], []),
+      'Rule (Dokumen internal tata ruang…, p. 3).',
+    )
+  })
+
+  it('turns a web marker into the hostname', () => {
+    assert.equal(readableText('Web says [w1].', [], [web]), 'Web says (www.example.go.id).')
+  })
+
+  it('removes markers that match no source, with the space before them', () => {
+    assert.equal(readableText('Claim [2.7].', [second], []), 'Claim.')
+    assert.equal(readableText('Web [w9] and [5].', [first], [web]), 'Web and.')
+  })
+
+  it('normalises every heading level to level 2', () => {
+    assert.equal(
+      readableText('# Title\n\n#### Deep\n\nBody text', [], []),
+      '## Title\n\n## Deep\n\nBody text',
+    )
+  })
+
+  it('leaves no citation marker in the output', () => {
+    const output = readableText('A [1][2.3] B [w1] C [1, 2.3] D [9.9]', [first, second], [web])
+
+    assert.doesNotMatch(output, /\[[\dw.,\s]*\]/)
   })
 })
