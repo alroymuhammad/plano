@@ -194,7 +194,8 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
       attached = false
       clearTimeout(timer)
 
-      if (detachSaves && state.phase.kind === 'dirty') {
+      // Leaving after "Couldn’t save" tries again too (product 0016).
+      if (detachSaves && (state.phase.kind === 'dirty' || state.phase.kind === 'error')) {
         save()
       }
     },
