@@ -1,19 +1,12 @@
 import type { McpServer, McpTool } from '@anvia/core/mcp'
 import { ToolOutput } from '@anvia/core/tool'
-import { McpClient, type McpStreamableHttpTransport } from '@anvia/mcp'
+import { McpClient, type McpClientTransport, type McpStreamableHttpTransport } from '@anvia/mcp'
 import type { TavilyMcpConnection, TavilyMcpOptions } from '../types'
 
 export const TAVILY_MCP_URL = 'https://mcp.tavily.com/mcp/'
 export const TAVILY_MCP_MAX_CALLS = 6
 
-const ALLOWED_REMOTE_TOOLS = new Set([
-  'tavily_search',
-  'tavily_extract',
-  'tavily-search',
-  'tavily-extract',
-  'search',
-  'extract',
-])
+const ALLOWED_REMOTE_TOOLS = new Set(['tavily_search', 'tavily_extract'])
 
 function isAllowedTavilyTool(tool: McpTool): boolean {
   return ALLOWED_REMOTE_TOOLS.has(tool.mcp.remoteName)
@@ -65,7 +58,7 @@ function buildFilteredServer(server: McpServer, tools: readonly McpTool[]): McpS
   return Object.freeze(filtered)
 }
 
-export function createTavilyMcpTransport(apiKey: string): McpStreamableHttpTransport {
+function createTavilyMcpTransport(apiKey: string): McpStreamableHttpTransport {
   return {
     type: 'streamableHttp',
     url: TAVILY_MCP_URL,
@@ -75,21 +68,29 @@ export function createTavilyMcpTransport(apiKey: string): McpStreamableHttpTrans
   }
 }
 
-export async function connectTavilyMcp(
-  options: TavilyMcpOptions = {},
-): Promise<TavilyMcpConnection> {
-  const apiKey = (options.apiKey ?? process.env.TAVILY_API_KEY)?.trim()
+function resolveTavilyTransport(transport?: McpClientTransport): McpClientTransport {
+  if (transport) {
+    return transport
+  }
+
+  const apiKey = process.env.TAVILY_API_KEY?.trim()
 
   if (!apiKey) {
     throw new Error('Set TAVILY_API_KEY before connecting to Tavily MCP')
   }
 
+  return createTavilyMcpTransport(apiKey)
+}
+
+export async function connectTavilyMcp(
+  options: TavilyMcpOptions = {},
+): Promise<TavilyMcpConnection> {
   const maxCalls = options.maxCalls ?? TAVILY_MCP_MAX_CALLS
   const budget = { calls: 0, maxCalls }
   const client = new McpClient({
     name: 'tavily',
     versionNegotiation: { mode: 'auto' },
-    transport: options.transport ?? createTavilyMcpTransport(apiKey),
+    transport: resolveTavilyTransport(options.transport),
   })
 
   try {
@@ -97,6 +98,11 @@ export async function connectTavilyMcp(
     const allowedTools = rawServer.tools
       .filter(isAllowedTavilyTool)
       .map((tool) => wrapWithCallCap(tool, budget))
+
+    if (allowedTools.length === 0) {
+      throw new Error('Tavily MCP server exposed no allowed tools (tavily_search, tavily_extract)')
+    }
+
     return {
       server: buildFilteredServer(rawServer, allowedTools),
       close: () => client.close(),

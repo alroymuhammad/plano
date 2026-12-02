@@ -1,7 +1,7 @@
 import { generateCompletion } from '@anvia/core'
 import { Pipeline } from '@anvia/core/pipeline'
 import { runAgent } from '../../core'
-import { connectTavilyMcp, TAVILY_MCP_MAX_CALLS } from '../../mcp/tavily'
+import { connectTavilyMcp } from '../../mcp/tavily'
 import { searchWebWithSources } from '../../tools/web-search/service'
 import { z } from 'zod'
 import {
@@ -94,9 +94,8 @@ function createSearchPipeline(options: FindDocumentsOptions) {
       run: async ({ input, abortSignal }) => {
         options.onStage?.('clarify')
 
-        const connect = options.connectMcp ?? connectTavilyMcp
-        const mcp = await connect({
-          maxCalls: TAVILY_MCP_MAX_CALLS,
+        const mcp = await connectTavilyMcp({
+          transport: options.mcpTransport,
           signal: abortSignal,
         })
 

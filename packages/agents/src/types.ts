@@ -43,7 +43,6 @@ export type WebSearchResult = {
 }
 
 export type TavilyMcpOptions = {
-  apiKey?: string
   maxCalls?: number
   signal?: AbortSignal
   transport?: McpClientTransport
@@ -53,8 +52,6 @@ export type TavilyMcpConnection = {
   server: McpServer
   close: () => Promise<void>
 }
-
-export type TavilyMcpConnector = (options?: TavilyMcpOptions) => Promise<TavilyMcpConnection>
 
 export type ChatToolOptions = {
   webSearch?: boolean
@@ -79,7 +76,7 @@ export type FindDocumentsOptions = {
   observability?: PipelineObservabilityOptions
   signal?: AbortSignal
   onStage?: (stage: FindDocumentsStage) => void
-  connectMcp?: TavilyMcpConnector
+  mcpTransport?: McpClientTransport
 }
 
 const LevelSchema = z.enum(['national', 'province', 'city'])

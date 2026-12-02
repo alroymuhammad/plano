@@ -13,7 +13,7 @@ In [0009](0009-tavily-web-search.md), `packages/agents` adopted `@tavily/core` b
 - The Find Documents `clarify` step connects to Tavily Remote MCP per run, passes `tools: []` and `mcpServers: [mcp.server]` to `runAgent`, and always closes the MCP session in a `finally` block on success, error, and `AbortSignal` cancellation.
 - Only `search` and `extract` tools are allowlisted (`crawl`, `map`, and other remote tools are filtered out). Total MCP tool calls in `clarify` are capped at 6 in code (`TAVILY_MCP_MAX_CALLS = 6`), amending the 4-call clarification budget in [0029](0029-find-documents-anchored-evals-and-six-rules.md).
 - `CLARIFY_INSTRUCTIONS` guides the agent to run domain-filtered searches on official Indonesian regulation portals (`peraturan.go.id`, `peraturan.bpk.go.id`, JDIH sites) and call `extract` on regulation detail pages to verify in-force status.
-- `FindDocumentsOptions` exposes an optional `connectMcp` seam so pipeline tests can run deterministically with an in-memory MCP transport.
+- `FindDocumentsOptions` exposes an optional `mcpTransport` seam so pipeline tests can run deterministically with an in-memory MCP transport.
 - AI Chat's `webSearchTool` and Find Documents' deterministic per-rule `search` step keep `@tavily/core` ([0009](0009-tavily-web-search.md)) unchanged so AI Chat guardrails and structured web citations stay intact.
 
 ## Consequences
