@@ -9,11 +9,7 @@ export type AuthState =
   | { status: 'unknown'; attempt: number }
   | { status: 'unreachable' }
   | { status: 'authenticated'; user: AuthSession['user']; session: AuthSession['session'] }
-  | {
-      status: 'signingOut'
-      user: AuthSession['user'] | null
-      session: AuthSession['session'] | null
-    }
+  | { status: 'signingOut'; user: AuthSession['user']; session: AuthSession['session'] }
   | { status: 'anonymous'; signOutOutcome: SignOutOutcome }
   | { status: 'expired'; lastUserId: string }
 
@@ -176,8 +172,6 @@ function reduceExpired(state: AuthState, event: AuthEvent): AuthState {
     case 'signedIn':
     case 'sessionFound':
       return signedInState(event)
-    case 'signOutStarted':
-      return { status: 'signingOut', user: null, session: null }
     case 'signedOut':
       return signedOutState(event)
     default:

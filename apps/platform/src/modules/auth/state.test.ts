@@ -197,6 +197,7 @@ describe('authReducer: illegal events', () => {
     const cases: Array<[AuthState, AuthEvent]> = [
       [{ status: 'unknown', attempt: 2 }, { type: 'signedOut' }],
       [{ status: 'unknown', attempt: 2 }, { type: 'signOutStarted' }],
+      [expiredUser1, { type: 'signOutStarted' }],
       [{ status: 'unknown', attempt: 2 }, { type: 'retryRequested' }],
       [{ status: 'unreachable' }, { type: 'sessionFound', user, session }],
       [{ status: 'unreachable' }, { type: 'signedOut' }],
