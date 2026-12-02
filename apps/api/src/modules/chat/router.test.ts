@@ -1062,7 +1062,7 @@ describe('chat router', () => {
       pageStart: page,
       pageEnd: page,
       heading: `Perda Surabaya 3/2025 › Pasal ${page}`,
-      quote,
+      sentences: [{ index: 1, text: quote }],
       score: 0.9,
     }
   }

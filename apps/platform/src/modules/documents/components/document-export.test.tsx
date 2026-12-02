@@ -2,7 +2,7 @@ import '../../../lib/test-dom'
 import assert from 'node:assert/strict'
 import { afterEach, describe, it, mock } from 'node:test'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { DocumentExport } from './document-export'
+import { DocumentExport } from './document-editor'
 
 type Download = { fileName: string; blob: Blob }
 
@@ -53,7 +53,7 @@ describe('DocumentExport', () => {
     const downloads = captureDownloads()
     const print = mock.fn(() => {})
 
-    // happy-dom has no window.print, so the stub is installed directly and removed after the test.
+    /* happy-dom has no window.print, so the stub is installed directly and removed after the test. */
     Object.assign(window, { print })
 
     render(<DocumentExport title="Zoning memo" markdown="Body." />)
@@ -62,6 +62,40 @@ describe('DocumentExport', () => {
 
     await waitFor(() => assert.equal(print.mock.callCount(), 1))
     assert.equal(downloads.length, 0)
+  })
+
+  it('names the printed PDF after the document and restores the page title afterwards', async () => {
+    let titleWhilePrinting = ''
+    const print = mock.fn(() => {
+      titleWhilePrinting = document.title
+    })
+
+    Object.assign(window, { print })
+    document.title = 'Analyst workspace'
+
+    render(<DocumentExport title="Zoning memo" markdown="Body." />)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }))
+
+    await waitFor(() => assert.equal(print.mock.callCount(), 1))
+    assert.equal(titleWhilePrinting, 'Zoning memo')
+    assert.equal(document.title, 'Analyst workspace')
+  })
+
+  it('names an untitled PDF Untitled', async () => {
+    let titleWhilePrinting = ''
+    const print = mock.fn(() => {
+      titleWhilePrinting = document.title
+    })
+
+    Object.assign(window, { print })
+
+    render(<DocumentExport title="  " markdown="Body." />)
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PDF (.pdf)' }))
+
+    await waitFor(() => assert.equal(print.mock.callCount(), 1))
+    assert.equal(titleWhilePrinting, 'Untitled')
   })
 
   it('downloads the current Markdown as <title>.md', async () => {

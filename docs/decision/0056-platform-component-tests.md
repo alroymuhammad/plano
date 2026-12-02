@@ -1,6 +1,6 @@
 # 0056 — Component tests on happy-dom for platform
 
-Status: accepted (amends 0052)
+Status: accepted (amends 0052); amended by 0057
 Date: 2026-12-02
 
 ## Context

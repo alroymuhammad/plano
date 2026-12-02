@@ -1,6 +1,6 @@
 # 0055 — Tiptap editor on Markdown, client-side export
 
-Status: accepted
+Status: accepted; amended by 0057
 Date: 2026-12-02
 
 ## Context

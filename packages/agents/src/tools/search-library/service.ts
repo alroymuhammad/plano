@@ -5,6 +5,7 @@ import type {
   SearchLibraryError,
   SearchLibraryOptions,
   SearchLibraryPassage,
+  SearchLibraryToolPassage,
   SearchLibraryToolResult,
 } from '../../types'
 import { getEmbeddingModel } from '../../utils/embedding'
@@ -81,7 +82,7 @@ export async function searchLibraryForTool({
       const ref = refs.get(passage.passageId) ?? refs.size + 1
       refs.set(passage.passageId, ref)
 
-      return { ...passage, ref }
+      return toToolPassage({ ...passage, ref })
     })
   } catch (error) {
     if (abortSignal?.aborted) {
@@ -92,6 +93,14 @@ export async function searchLibraryForTool({
 
     return LIBRARY_SEARCH_UNAVAILABLE_RESULT
   }
+}
+
+/** The model reads the sentences, so the Passage's full quote is left out of the tool output. */
+function toToolPassage({
+  quote: _quote,
+  ...passage
+}: SearchLibraryPassage): SearchLibraryToolPassage {
+  return passage
 }
 
 function toPassage({

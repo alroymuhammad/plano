@@ -14,12 +14,14 @@ export {
   citedLibrarySources,
   citedWebSources,
   isSafeExternalUrl,
+  libraryQuote,
   parseChatSource,
   parseLibraryChatSource,
   parseLibraryPassageSource,
   parseWebChatSource,
   webCitationRefs,
 } from './chat-source'
+export { subheadingMarkdown } from './markdown'
 export {
   MAX_LIBRARY_DOCUMENTS,
   MAX_LIBRARY_MENTIONS,

@@ -42,8 +42,10 @@ function useCitationPopoverGroup() {
   return group
 }
 
-// One group per AI Chat message: at most one popover is open, and hovering a
-// second chip while one is open switches to it at once, without the delay.
+/**
+ * One group per AI Chat message: at most one popover is open, and hovering a second chip while
+ * one is open switches to it at once, without the delay.
+ */
 export function CitationPopoverGroup({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<OpenPopover | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -222,8 +224,10 @@ function CitationItem({
   )
 }
 
-// A web chip is a link to the page, styled apart from Library chips: dashed
-// outline, neutral ink and a globe. Its popover shows the title and hostname.
+/**
+ * A web chip is a link to the page, styled apart from Library chips: dashed outline, neutral ink
+ * and a globe. Its popover shows the title and hostname.
+ */
 export function WebCitationChip({ source }: { source: WebChatSource }) {
   const id = useId()
   const group = useCitationPopoverGroup()

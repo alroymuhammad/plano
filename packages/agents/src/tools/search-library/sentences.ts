@@ -1,4 +1,4 @@
-import type { LibrarySentence } from '../../types'
+import type { LibrarySentence } from '@plano/shared'
 
 const NON_BREAKING_WORDS = new Set([
   'ayat',

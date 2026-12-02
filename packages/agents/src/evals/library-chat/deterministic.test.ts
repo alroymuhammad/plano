@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { EvalCase } from '@anvia/core/evals'
 import type { SearchLibraryPassage } from '../../types'
+import { numberSentences } from '../../tools/search-library/sentences'
 import type { LibraryChatCaseInput, LibraryChatExpected, LibraryChatRun } from './cases'
 import {
   citationsPerAnswer,
@@ -22,6 +23,10 @@ const PERDA_DOC_ID = 'doc-perda-8-2018'
 const signal = new AbortController().signal
 
 function makePassage(overrides: Partial<SearchLibraryPassage> = {}): SearchLibraryPassage {
+  const quote =
+    overrides.quote ??
+    '(3) Terhadap pembangunan bangunan penunjang dapat\ndikecualikan dari ketentuan GSB yang tercantum pada\nKRK/rencana tapak, berupa:\na. pos keamanan;\nb. bangunan Anjungan Tunai Mandiri (ATM);'
+
   return {
     passageId: `${PERWALI_DOC_ID}:1`,
     ref: 1,
@@ -35,11 +40,10 @@ function makePassage(overrides: Partial<SearchLibraryPassage> = {}): SearchLibra
     pageStart: 10,
     pageEnd: 10,
     heading: 'Pasal 3',
-    quote:
-      '(3) Terhadap pembangunan bangunan penunjang dapat\ndikecualikan dari ketentuan GSB yang tercantum pada\nKRK/rencana tapak, berupa:\na. pos keamanan;\nb. bangunan Anjungan Tunai Mandiri (ATM);',
-    sentences: [],
+    sentences: numberSentences(quote),
     score: 0.9,
     ...overrides,
+    quote,
   }
 }
 
