@@ -1,11 +1,11 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { deleteDocument, listDocuments, updateDocument } from '../client'
-import type { AnalysisDocument } from '../types'
+import type { AnalysisDocumentSummary } from '../types'
 
 export type DocumentsSync = {
-  upsert: (document: AnalysisDocument) => void
+  upsert: (document: AnalysisDocumentSummary) => void
   isDeleted: (id: string) => boolean
-  renamed: AnalysisDocument | null
+  renamed: AnalysisDocumentSummary | null
 }
 
 export const DocumentsSyncContext = createContext<DocumentsSync>({
@@ -14,14 +14,14 @@ export const DocumentsSyncContext = createContext<DocumentsSync>({
   renamed: null,
 })
 
-function sortByUpdatedAt(documents: AnalysisDocument[]) {
+function sortByUpdatedAt(documents: AnalysisDocumentSummary[]) {
   return [...documents].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 }
 
 export function useDocumentsList() {
-  const [documents, setDocuments] = useState<AnalysisDocument[] | null>(null)
+  const [documents, setDocuments] = useState<AnalysisDocumentSummary[] | null>(null)
   const [failed, setFailed] = useState(false)
-  const [renamed, setRenamed] = useState<AnalysisDocument | null>(null)
+  const [renamed, setRenamed] = useState<AnalysisDocumentSummary | null>(null)
   const deletedIds = useRef(new Set<string>())
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export function useDocumentsList() {
     }
   }, [])
 
-  const upsert = useCallback((saved: AnalysisDocument) => {
+  const upsert = useCallback((saved: AnalysisDocumentSummary) => {
     if (deletedIds.current.has(saved.id)) {
       return
     }
