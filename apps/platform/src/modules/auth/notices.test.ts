@@ -7,6 +7,10 @@ describe('parseAuthNotice', () => {
     assert.equal(parseAuthNotice('bogus'), undefined)
   })
 
+  it('ignores inherited Object.prototype keys', () => {
+    assert.equal(parseAuthNotice('toString'), undefined)
+  })
+
   it('returns the notice key for a known notice', () => {
     assert.equal(parseAuthNotice('expired'), 'expired')
   })
