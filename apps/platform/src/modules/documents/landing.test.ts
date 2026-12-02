@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { resolveLanding } from './landing'
+import { isLandingVisit, landingVisit, resolveLanding } from './landing'
 import type { AnalysisDocumentSummary } from './types'
 
 function summary(id: string, updatedAt: string): AnalysisDocumentSummary {
   return { id, title: `Document ${id}`, createdAt: updatedAt, updatedAt }
 }
+
+describe('isLandingVisit', () => {
+  it('recognises a visit redirected from the landing route', () => {
+    assert.equal(isLandingVisit(landingVisit()), true)
+    assert.equal(isLandingVisit({ landing: true, __TSR_key: 'key' }), true)
+  })
+
+  it('ignores visits that did not come from the landing route', () => {
+    assert.equal(isLandingVisit(undefined), false)
+    assert.equal(isLandingVisit(null), false)
+    assert.equal(isLandingVisit({ __TSR_key: 'key' }), false)
+    assert.equal(isLandingVisit({ newDocument: 'id' }), false)
+  })
+})
 
 describe('resolveLanding', () => {
   it('lands on the last opened document when it is in the list', () => {

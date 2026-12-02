@@ -18,6 +18,24 @@ export function resolveLanding(
   return summaries[0]?.id ?? null
 }
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    landing?: boolean
+  }
+}
+
+/**
+ * Location state for a visit redirected by the landing rule. A landing visit that
+ * finds no document falls back to the most recently updated one, quietly.
+ */
+export function landingVisit() {
+  return { landing: true }
+}
+
+export function isLandingVisit(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'landing' in state && state.landing === true
+}
+
 export function readLastOpenedDocumentId(userId: string | null): string | null {
   if (!userId) {
     return null
