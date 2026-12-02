@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { installFakeLocalStorage } from '../../lib/test-storage'
 import { LAST_OPENED_DOCUMENT_NAME, userStorageKey } from '../../lib/user-storage'
-import { isLandingVisit, landingVisit, readLastOpenedDocumentId, resolveLanding } from './landing'
+import {
+  isLandingVisit,
+  landingResolutionOf,
+  landingVisit,
+  readLastOpenedDocumentId,
+  resolveLanding,
+} from './landing'
 import type { AnalysisDocumentSummary } from './types'
 
 function summary(id: string, updatedAt: string): AnalysisDocumentSummary {
@@ -48,20 +55,96 @@ describe('resolveLanding', () => {
   })
 })
 
+describe('landingResolutionOf', () => {
+  const summaries = [
+    summary('b', '2026-12-02T10:00:00.000Z'),
+    summary('a', '2026-12-01T10:00:00.000Z'),
+  ]
+
+  it('is idle when not a landing visit or when a documentId is already present', () => {
+    assert.deepEqual(
+      landingResolutionOf({
+        isLanding: false,
+        documentId: undefined,
+        listStatus: 'ready',
+        lastOpenedId: null,
+        summaries,
+      }),
+      { kind: 'idle' },
+    )
+    assert.deepEqual(
+      landingResolutionOf({
+        isLanding: true,
+        documentId: 'a',
+        listStatus: 'loading',
+        lastOpenedId: 'a',
+        summaries: [],
+      }),
+      { kind: 'idle' },
+    )
+  })
+
+  it('stays pending while listStatus is loading, even if upserted summaries exist', () => {
+    assert.deepEqual(
+      landingResolutionOf({
+        isLanding: true,
+        documentId: undefined,
+        listStatus: 'loading',
+        lastOpenedId: 'a',
+        summaries,
+      }),
+      { kind: 'pending' },
+    )
+  })
+
+  it('falls back to blank when the list failed to load', () => {
+    assert.deepEqual(
+      landingResolutionOf({
+        isLanding: true,
+        documentId: undefined,
+        listStatus: 'error',
+        lastOpenedId: 'a',
+        summaries: [],
+      }),
+      { kind: 'blank' },
+    )
+  })
+
+  it('redirects when ready with a target or opens blank when empty', () => {
+    assert.deepEqual(
+      landingResolutionOf({
+        isLanding: true,
+        documentId: undefined,
+        listStatus: 'ready',
+        lastOpenedId: 'a',
+        summaries,
+      }),
+      { kind: 'redirect', documentId: 'a' },
+    )
+    assert.deepEqual(
+      landingResolutionOf({
+        isLanding: true,
+        documentId: undefined,
+        listStatus: 'ready',
+        lastOpenedId: null,
+        summaries: [],
+      }),
+      { kind: 'blank' },
+    )
+  })
+})
+
 describe('readLastOpenedDocumentId', () => {
   it("returns the signed-in Analyst's id and ignores another Analyst's", () => {
-    const items = new Map([[userStorageKey('analyst-a', LAST_OPENED_DOCUMENT_NAME), 'doc-a']])
-
-    Object.defineProperty(globalThis, 'localStorage', {
-      value: { getItem: (key: string) => items.get(key) ?? null },
-      configurable: true,
+    const { restore } = installFakeLocalStorage({
+      [userStorageKey('analyst-a', LAST_OPENED_DOCUMENT_NAME)]: 'doc-a',
     })
 
     try {
       assert.equal(readLastOpenedDocumentId('analyst-a'), 'doc-a')
       assert.equal(readLastOpenedDocumentId('analyst-b'), null)
     } finally {
-      Reflect.deleteProperty(globalThis, 'localStorage')
+      restore()
     }
   })
 })

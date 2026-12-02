@@ -1,6 +1,6 @@
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { createDocument, updateDocument } from '../client'
-import { clearStashOnClean, openDraftState, stashUnsavedDraft } from '../draft-stash'
+import { clearStashOnSettled, openDraftState, stashUnsavedDraft } from '../draft-stash'
 import {
   documentIdOf,
   draftReducer,
@@ -40,6 +40,7 @@ type Handlers = {
 function createDraftEngine(document: AnalysisDocument | null, userId: string | null) {
   let state = openDraftState(userId, document)
   let attached = false
+  let detachSaves = true
   let timer: ReturnType<typeof setTimeout> | undefined
   let handlers: Handlers = { sync: { upsert: () => {}, isDeleted: () => false } }
   let flushWaiters: Array<(saved: boolean) => void> = []
@@ -61,7 +62,7 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
       return
     }
 
-    clearStashOnClean(userId, state.phase, next.phase)
+    clearStashOnSettled(userId, state.phase, next.phase)
     state = next
     schedule()
     listeners.forEach((listener) => listener())
@@ -157,7 +158,7 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
   }
 
   function saveWhenDetached() {
-    if (!attached && state.phase.kind === 'dirty') {
+    if (!attached && detachSaves && state.phase.kind === 'dirty') {
       save()
     }
   }
@@ -182,16 +183,24 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
     setHandlers(next: Handlers) {
       handlers = next
     },
+    setCanSaveOnDetach(next: boolean) {
+      detachSaves = next
+    },
     attach() {
       attached = true
       schedule()
     },
     detach() {
       attached = false
-      save()
+      clearTimeout(timer)
+
+      if (detachSaves && state.phase.kind === 'dirty') {
+        save()
+      }
     },
-    stash() {
-      stashUnsavedDraft(userId, state)
+    stash(targetUserId: string) {
+      detachSaves = false
+      stashUnsavedDraft(targetUserId, state)
     },
     dispatch,
     changeTitle,
@@ -227,23 +236,27 @@ function createDraftEngine(document: AnalysisDocument | null, userId: string | n
 export function useDocumentDraft({
   document,
   userId,
-  sessionExpired,
+  expiredUserId,
+  canSaveOnDetach,
   onCreated,
 }: {
   document: AnalysisDocument | null
   userId: string | null
-  sessionExpired: boolean
+  expiredUserId: string | null
+  canSaveOnDetach: boolean
   onCreated?: (document: AnalysisDocument) => void
 }) {
   const [engine] = useState(() => createDraftEngine(document, userId))
   const sync = useContext(DocumentsSyncContext)
-  const { renamed } = sync
-  const appliedRename = useRef(renamed)
   const { draft, phase } = useSyncExternalStore(engine.subscribe, engine.getState)
 
   useEffect(() => {
     engine.setHandlers({ sync, onCreated })
   })
+
+  useEffect(() => {
+    engine.setCanSaveOnDetach(canSaveOnDetach)
+  }, [engine, canSaveOnDetach])
 
   useEffect(() => {
     engine.attach()
@@ -252,23 +265,18 @@ export function useDocumentDraft({
   }, [engine])
 
   useEffect(() => {
-    if (sessionExpired) {
-      engine.stash()
+    if (expiredUserId) {
+      engine.stash(expiredUserId)
     }
-  }, [engine, sessionExpired])
+  }, [engine, expiredUserId])
 
   useEffect(() => {
-    if (
-      !renamed ||
-      renamed === appliedRename.current ||
-      renamed.id !== documentIdOf(engine.getState().phase)
-    ) {
-      return
-    }
-
-    appliedRename.current = renamed
-    engine.dispatch({ type: 'renamed', title: renamed.title })
-  }, [engine, renamed])
+    return sync.subscribeRename((renamed) => {
+      if (renamed.id === documentIdOf(engine.getState().phase)) {
+        engine.dispatch({ type: 'renamed', title: renamed.title })
+      }
+    })
+  }, [engine, sync])
 
   return {
     title: draft.title,

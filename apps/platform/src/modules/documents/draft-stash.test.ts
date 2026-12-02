@@ -1,33 +1,21 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
-import { clearStashOnClean, openDraftState, stashUnsavedDraft } from './draft-stash'
+import { installFakeLocalStorage, type createFakeLocalStorage } from '../../lib/test-storage'
+import { clearStashOnSettled, openDraftState, stashUnsavedDraft } from './draft-stash'
 import { draftReducer, initialDraftState, type DraftState } from './draft'
 import type { AnalysisDocument } from './types'
 
-function fakeLocalStorage() {
-  const items = new Map<string, string>()
-
-  return {
-    items,
-    get length() {
-      return items.size
-    },
-    key: (index: number) => Array.from(items.keys())[index] ?? null,
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => void items.set(key, value),
-    removeItem: (key: string) => void items.delete(key),
-  }
-}
-
-let storage: ReturnType<typeof fakeLocalStorage>
+let storage: ReturnType<typeof createFakeLocalStorage>
+let restoreStorage: () => void
 
 beforeEach(() => {
-  storage = fakeLocalStorage()
-  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
+  const installed = installFakeLocalStorage()
+  storage = installed.storage
+  restoreStorage = installed.restore
 })
 
 afterEach(() => {
-  Reflect.deleteProperty(globalThis, 'localStorage')
+  restoreStorage()
 })
 
 const existing: AnalysisDocument = {
@@ -68,6 +56,21 @@ describe('draft stash', () => {
     })
   })
 
+  it('keeps body text typed into an untitled new document', () => {
+    const untitled = draftReducer(initialDraftState(null), {
+      type: 'edited',
+      change: { content: 'Body without title yet' },
+    })
+
+    stashUnsavedDraft('analyst-a', untitled)
+
+    assert.deepEqual(openDraftState('analyst-a', null), {
+      draft: { title: '', content: 'Body without title yet' },
+      saved: null,
+      phase: { kind: 'untitled' },
+    })
+  })
+
   it('keeps a draft whose save failed or was in flight', () => {
     const inFlight = draftReducer(editedExisting('Sent text'), { type: 'saveStarted' })
     const failed = draftReducer(inFlight, { type: 'failed' })
@@ -95,15 +98,27 @@ describe('draft stash', () => {
   it('clears the stash once the draft becomes clean', () => {
     stashUnsavedDraft('analyst-a', editedExisting('Stored now'))
 
-    clearStashOnClean('analyst-a', { kind: 'dirty', id: 'doc-1' }, { kind: 'clean', id: 'doc-1' })
+    clearStashOnSettled('analyst-a', { kind: 'dirty', id: 'doc-1' }, { kind: 'clean', id: 'doc-1' })
 
     assert.deepEqual(openDraftState('analyst-a', existing), initialDraftState(existing))
+  })
+
+  it('clears the new-document stash when cleared back to empty', () => {
+    const typed = draftReducer(initialDraftState(null), {
+      type: 'edited',
+      change: { title: 'Permit memo' },
+    })
+
+    stashUnsavedDraft('analyst-a', typed)
+    clearStashOnSettled('analyst-a', typed.phase, { kind: 'empty' })
+
+    assert.deepEqual(openDraftState('analyst-a', null), initialDraftState(null))
   })
 
   it('does not clear the stash when a clean draft stays clean', () => {
     stashUnsavedDraft('analyst-a', editedExisting('Still unsaved elsewhere'))
 
-    clearStashOnClean('analyst-a', { kind: 'clean', id: 'doc-1' }, { kind: 'clean', id: 'doc-1' })
+    clearStashOnSettled('analyst-a', { kind: 'clean', id: 'doc-1' }, { kind: 'clean', id: 'doc-1' })
 
     assert.equal(openDraftState('analyst-a', existing).draft.content, 'Still unsaved elsewhere')
   })
@@ -117,7 +132,7 @@ describe('draft stash', () => {
     stashUnsavedDraft('analyst-a', typed)
     stashUnsavedDraft('analyst-a', editedExisting('Other document'))
 
-    clearStashOnClean(
+    clearStashOnSettled(
       'analyst-a',
       { kind: 'creating', sent: typed.draft },
       { kind: 'clean', id: 'doc-9' },

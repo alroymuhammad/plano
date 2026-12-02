@@ -6,7 +6,9 @@ import {
 } from '../../lib/user-storage'
 import {
   documentIdOf,
+  hasUnsavedDraft,
   initialDraftState,
+  restoreDraftState,
   type Draft,
   type DraftPhase,
   type DraftState,
@@ -44,43 +46,33 @@ function removeStash(userId: string, documentId: string | null) {
   removeStoredItem(stashKey(userId, documentId))
 }
 
-function holdsUnsavedDraft(phase: DraftPhase) {
-  return (
-    phase.kind === 'dirty' ||
-    phase.kind === 'creating' ||
-    phase.kind === 'saving' ||
-    phase.kind === 'error'
-  )
-}
-
 /** Called when the session expires: keeps text that is not stored yet. */
 export function stashUnsavedDraft(userId: string | null, state: DraftState) {
-  if (userId && holdsUnsavedDraft(state.phase)) {
+  if (userId && hasUnsavedDraft(state.phase)) {
     writeStash(userId, documentIdOf(state.phase), state.draft)
   }
 }
 
-/** Called when the editor opens: a stashed draft comes back as dirty so autosave stores it. */
+/** Called when the editor opens: a stashed draft comes back with its unsaved phase restored. */
 export function openDraftState(
   userId: string | null,
   document: AnalysisDocument | null,
 ): DraftState {
-  const initial = initialDraftState(document)
   const stashed = userId ? readStash(userId, document?.id ?? null) : null
 
   if (!stashed) {
-    return initial
+    return initialDraftState(document)
   }
 
-  return { ...initial, draft: stashed, phase: { kind: 'dirty', id: document?.id ?? null } }
+  return restoreDraftState(document, stashed)
 }
 
-/** Called after each draft change: a draft that has just become clean is stored, so its copy goes. */
-export function clearStashOnClean(userId: string | null, before: DraftPhase, after: DraftPhase) {
-  if (!userId || after.kind !== 'clean' || before.kind === 'clean') {
+/** Called after each draft change: a draft that has left unsaved phases needs no stash. */
+export function clearStashOnSettled(userId: string | null, before: DraftPhase, after: DraftPhase) {
+  if (!userId || !hasUnsavedDraft(before) || hasUnsavedDraft(after)) {
     return
   }
 
   removeStash(userId, documentIdOf(before))
-  removeStash(userId, after.id)
+  removeStash(userId, documentIdOf(after))
 }

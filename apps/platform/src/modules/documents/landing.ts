@@ -4,6 +4,7 @@ import {
   userStorageKey,
   writeStoredItem,
 } from '../../lib/user-storage'
+import type { DocumentsListStatus } from './hooks/use-documents-list'
 import type { AnalysisDocumentSummary } from './types'
 
 /**
@@ -21,6 +22,46 @@ export function resolveLanding(
   }
 
   return summaries[0]?.id ?? null
+}
+
+export type LandingResolution =
+  | { kind: 'idle' }
+  | { kind: 'pending' }
+  | { kind: 'redirect'; documentId: string }
+  | { kind: 'blank' }
+
+export function landingResolutionOf({
+  isLanding,
+  documentId,
+  listStatus,
+  lastOpenedId,
+  summaries,
+}: {
+  isLanding: boolean
+  documentId: string | undefined
+  listStatus: DocumentsListStatus
+  lastOpenedId: string | null
+  summaries: AnalysisDocumentSummary[]
+}): LandingResolution {
+  if (!isLanding || documentId !== undefined) {
+    return { kind: 'idle' }
+  }
+
+  if (listStatus === 'loading') {
+    return { kind: 'pending' }
+  }
+
+  if (listStatus === 'error') {
+    return { kind: 'blank' }
+  }
+
+  const targetId = resolveLanding(lastOpenedId, summaries)
+
+  if (targetId) {
+    return { kind: 'redirect', documentId: targetId }
+  }
+
+  return { kind: 'blank' }
 }
 
 declare module '@tanstack/react-router' {
