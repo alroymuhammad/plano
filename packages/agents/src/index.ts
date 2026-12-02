@@ -27,5 +27,6 @@ export type {
   SearchLibraryPassage,
   SearchLibraryToolResult,
   TavilyMcpConnection,
+  TavilyMcpConnector,
   TavilyMcpOptions,
 } from './types'
