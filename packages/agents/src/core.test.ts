@@ -7,8 +7,8 @@ import { ToolOutput } from '@anvia/core/tool'
 import { createDb, createMemoryStore } from '@plano/db'
 import { z } from 'zod'
 import { DEFAULT_COMPACTION, runAgent } from './core'
+import { type SseReply, sseReplyResponse } from './test-helpers'
 
-type Reply = { text: string } | { tool: string; input: object }
 type Request = {
   messages: { role: string; content: unknown }[]
   tools?: { type: string; function: { name: string } }[]
@@ -16,17 +16,17 @@ type Request = {
   stream?: boolean
 }
 
-function chunk(delta: object, finishReason: string | null = null) {
-  return `data: ${JSON.stringify({
-    id: 'chatcmpl-test',
-    object: 'chat.completion.chunk',
-    created: 0,
-    model: 'test',
-    choices: [{ index: 0, delta, finish_reason: finishReason }],
-  })}\n\n`
+function restoreEnv(saved: Record<string, string | undefined>) {
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === undefined) {
+      delete process.env[key]
+    } else {
+      process.env[key] = value
+    }
+  }
 }
 
-function mockGateway(t: TestContext, replies: Reply[], summaryText = 'SUMMARY') {
+function mockGateway(t: TestContext, replies: SseReply[], summaryText = 'SUMMARY') {
   const requests: Request[] = []
 
   t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: RequestInit) => {
@@ -54,24 +54,7 @@ function mockGateway(t: TestContext, replies: Reply[], summaryText = 'SUMMARY') 
 
     if (!reply) throw new Error('Unexpected model request')
 
-    const body =
-      'text' in reply
-        ? chunk({ role: 'assistant', content: reply.text }) + chunk({}, 'stop')
-        : chunk({
-            role: 'assistant',
-            tool_calls: [
-              {
-                index: 0,
-                id: randomUUID(),
-                type: 'function',
-                function: { name: reply.tool, arguments: JSON.stringify(reply.input) },
-              },
-            ],
-          }) + chunk({}, 'tool_calls')
-
-    return new Response(`${body}data: [DONE]\n\n`, {
-      headers: { 'content-type': 'text/event-stream' },
-    })
+    return sseReplyResponse(reply)
   })
 
   return requests
@@ -118,7 +101,7 @@ describe('runAgent compaction', () => {
     for (const session of sessions) await memory.clear({ scope: session })
 
     await db.$client.end()
-    Object.assign(process.env, savedEnv)
+    restoreEnv(savedEnv)
   })
 
   it('summarizes older turns once history crosses afterTokens and keeps the recent turns', async (t) => {
@@ -266,7 +249,7 @@ describe('runAgent mcpServers', () => {
   })
 
   after(() => {
-    Object.assign(process.env, savedEnv)
+    restoreEnv(savedEnv)
   })
 
   it('exposes MCP server tools to the model and executes an MCP tool call', async (t) => {

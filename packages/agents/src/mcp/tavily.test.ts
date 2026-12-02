@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { normalizeToolResultOutput, toolResultContentToText } from '@anvia/core/tool'
-import { isMcpTool, type McpCustomTransport, type McpTransport } from '@anvia/mcp'
+import { isMcpTool } from '@anvia/mcp'
+import { createFakeMcpTransport, TAVILY_REMOTE_TOOLS } from '../test-helpers'
 import { createChatTools } from '../tools/tools'
 import {
   connectTavilyMcp,
@@ -9,119 +10,6 @@ import {
   TAVILY_MCP_MAX_CALLS,
   TAVILY_MCP_URL,
 } from './tavily'
-
-type FakeToolDef = {
-  name: string
-  description: string
-  inputSchema: Record<string, unknown>
-}
-
-type FakeRemoteCall = {
-  name: string
-  arguments: unknown
-}
-
-function createFakeMcpTransport(options: {
-  tools?: FakeToolDef[]
-  failOnStart?: Error
-  onCall?: (call: FakeRemoteCall) => string
-}) {
-  const remoteCalls: FakeRemoteCall[] = []
-  let closed = false
-
-  const transport: McpCustomTransport = {
-    type: 'custom',
-    create: () => {
-      const inner: McpTransport = {
-        async start() {
-          if (options.failOnStart) {
-            throw options.failOnStart
-          }
-        },
-        async send(message) {
-          const msg = message as {
-            id?: string | number
-            method?: string
-            params?: Record<string, unknown>
-          }
-
-          if (msg.id === undefined) {
-            return
-          }
-
-          if (msg.method === 'initialize') {
-            queueMicrotask(() => {
-              inner.onmessage?.({
-                jsonrpc: '2.0',
-                id: msg.id!,
-                result: {
-                  protocolVersion: String(msg.params?.protocolVersion ?? '2025-11-25'),
-                  capabilities: { tools: {} },
-                  serverInfo: { name: 'tavily-remote', version: '1.0.0' },
-                },
-              })
-            })
-            return
-          }
-
-          if (msg.method === 'tools/list') {
-            queueMicrotask(() => {
-              inner.onmessage?.({
-                jsonrpc: '2.0',
-                id: msg.id!,
-                result: {
-                  tools: options.tools ?? [],
-                },
-              })
-            })
-            return
-          }
-
-          if (msg.method === 'tools/call') {
-            const call: FakeRemoteCall = {
-              name: String(msg.params?.name),
-              arguments: msg.params?.arguments,
-            }
-            remoteCalls.push(call)
-            const text = options.onCall ? options.onCall(call) : `result:${call.name}`
-            queueMicrotask(() => {
-              inner.onmessage?.({
-                jsonrpc: '2.0',
-                id: msg.id!,
-                result: {
-                  content: [{ type: 'text', text }],
-                },
-              })
-            })
-            return
-          }
-
-          queueMicrotask(() => {
-            inner.onmessage?.({
-              jsonrpc: '2.0',
-              id: msg.id!,
-              error: {
-                code: -32601,
-                message: `Method not found: ${msg.method}`,
-              },
-            })
-          })
-        },
-        async close() {
-          closed = true
-          inner.onclose?.()
-        },
-      }
-      return inner
-    },
-  }
-
-  return {
-    transport,
-    remoteCalls,
-    isClosed: () => closed,
-  }
-}
 
 function resultText(output: unknown): string {
   const normalized = normalizeToolResultOutput(output)
@@ -136,34 +24,6 @@ function resultText(output: unknown): string {
 
   return JSON.stringify(normalized)
 }
-
-const TAVILY_REMOTE_TOOLS: FakeToolDef[] = [
-  {
-    name: 'tavily_search',
-    description: 'Search the web',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
-  },
-  {
-    name: 'tavily_extract',
-    description: 'Extract web page content',
-    inputSchema: { type: 'object', properties: { urls: { type: 'array' } } },
-  },
-  {
-    name: 'tavily_crawl',
-    description: 'Crawl a site',
-    inputSchema: { type: 'object', properties: { url: { type: 'string' } } },
-  },
-  {
-    name: 'tavily_map',
-    description: 'Map a site',
-    inputSchema: { type: 'object', properties: { url: { type: 'string' } } },
-  },
-  {
-    name: 'tavily_research',
-    description: 'Deep research',
-    inputSchema: { type: 'object', properties: { input: { type: 'string' } } },
-  },
-]
 
 describe('connectTavilyMcp', () => {
   const savedApiKey = process.env.TAVILY_API_KEY

@@ -44,7 +44,6 @@ export type WebSearchResult = {
 
 export type TavilyMcpOptions = {
   apiKey?: string
-  url?: string
   maxCalls?: number
   signal?: AbortSignal
   transport?: McpClientTransport
