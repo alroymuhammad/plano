@@ -1,25 +1,31 @@
 import { randomUUID } from 'node:crypto'
 import { schema, type Db } from '@plano/db'
 import { and, desc, eq, sql } from 'drizzle-orm'
-import type { AnalysisDocument, CreateDocumentInput, UpdateDocumentInput } from './schema'
+import type {
+  AnalysisDocument,
+  AnalysisDocumentSummary,
+  CreateDocumentInput,
+  UpdateDocumentInput,
+} from './schema'
 
 const { analysisDocument } = schema
 
-const columns = {
+const summaryColumns = {
   id: analysisDocument.id,
   title: analysisDocument.title,
-  content: analysisDocument.content,
   createdAt: analysisDocument.createdAt,
   updatedAt: analysisDocument.updatedAt,
 }
+
+const columns = { ...summaryColumns, content: analysisDocument.content }
 
 function ownedBy(analystId: string, id: string) {
   return and(eq(analysisDocument.analystId, analystId), eq(analysisDocument.id, id))
 }
 
-export function listDocuments(db: Db, analystId: string): Promise<AnalysisDocument[]> {
+export function listDocuments(db: Db, analystId: string): Promise<AnalysisDocumentSummary[]> {
   return db
-    .select(columns)
+    .select(summaryColumns)
     .from(analysisDocument)
     .where(eq(analysisDocument.analystId, analystId))
     .orderBy(desc(analysisDocument.updatedAt), desc(analysisDocument.createdAt))

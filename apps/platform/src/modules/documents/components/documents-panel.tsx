@@ -23,7 +23,7 @@ import { ChevronLeft, MoreHorizontal, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { formatUpdatedAt } from '../../../lib/format'
 import type { DocumentsListController } from '../hooks/use-documents-list'
-import type { AnalysisDocument } from '../types'
+import type { AnalysisDocumentSummary } from '../types'
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -40,7 +40,7 @@ function RenameDocumentDialog({
   onRename,
   onClose,
 }: {
-  document: AnalysisDocument
+  document: AnalysisDocumentSummary
   onRename: (id: string, title: string) => Promise<void>
   onClose: () => void
 }) {
@@ -125,7 +125,7 @@ function DeleteDocumentDialog({
   onDelete,
   onClose,
 }: {
-  document: AnalysisDocument
+  document: AnalysisDocumentSummary
   onDelete: (id: string) => Promise<void>
   onClose: () => void
 }) {
@@ -152,8 +152,8 @@ export function DocumentsPanel({
 }) {
   const { documents, failed, rename } = documentsList
   const [query, setQuery] = useState('')
-  const [renaming, setRenaming] = useState<AnalysisDocument | null>(null)
-  const [deleting, setDeleting] = useState<AnalysisDocument | null>(null)
+  const [renaming, setRenaming] = useState<AnalysisDocumentSummary | null>(null)
+  const [deleting, setDeleting] = useState<AnalysisDocumentSummary | null>(null)
   const needle = query.trim().toLowerCase()
   const matches = (documents ?? []).filter((document) =>
     document.title.toLowerCase().includes(needle),

@@ -1,8 +1,8 @@
 import { ApiRequestError, apiJson } from '../../lib/api'
-import type { AnalysisDocument } from './types'
+import type { AnalysisDocument, AnalysisDocumentSummary } from './types'
 
 export async function listDocuments() {
-  return (await apiJson<{ documents: AnalysisDocument[] }>('/api/documents')).documents
+  return (await apiJson<{ documents: AnalysisDocumentSummary[] }>('/api/documents')).documents
 }
 
 export async function getDocument(id: string) {

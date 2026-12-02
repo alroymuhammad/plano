@@ -26,6 +26,9 @@ export const analysisDocument = z.object({
   updatedAt: z.date(),
 })
 
+export const analysisDocumentSummary = analysisDocument.omit({ content: true })
+
 export type CreateDocumentInput = z.infer<typeof createDocumentInput>
 export type UpdateDocumentInput = z.infer<typeof updateDocumentInput>
 export type AnalysisDocument = z.infer<typeof analysisDocument>
+export type AnalysisDocumentSummary = z.infer<typeof analysisDocumentSummary>
