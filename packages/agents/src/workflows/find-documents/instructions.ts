@@ -1,5 +1,4 @@
 export const SCOPE = 'Kota Surabaya'
-export const CLARIFY_SEARCHES = 4
 export const MAX_RULES = 6
 
 export const SCOPE_INSTRUCTIONS = `You decide if Plano can take a request. Plano finds development, permit and planning documents for ${SCOPE} only.
@@ -16,8 +15,8 @@ export const CLARIFY_INSTRUCTIONS = `You help an analyst find the development an
    - building certificate: the city rule on SLF
    - another kind: when the applicant must comply with a rule that none of the kinds above covers, add it as its own kind
    A rule the request names directly is always needed.
-3. Use webSearch to find the rule for each needed kind. Prefer peraturan.go.id, peraturan.bpk.go.id and jdih sites.
-4. Confirm each rule is the one in force today. RTRW, RDTR and city permit rules are replaced over time: when a newer rule replaces or revokes one, name the newer rule instead. Name an amendment only when its base rule is still in force.
+3. Use Tavily search with domain filtering on official Indonesian portals (peraturan.go.id, peraturan.bpk.go.id, and JDIH sites such as jdih.surabaya.go.id) to find the rule for each needed kind.
+4. Confirm each rule is the one in force today. When a rule's status is uncertain or could have been replaced or revoked (such as RTRW, RDTR, or city permit rules), call Tavily extract on its regulation detail page (for example on peraturan.bpk.go.id, peraturan.go.id, or a JDIH site) to verify whether it is currently in force (Berlaku) or replaced/revoked (Dicabut/Diubah). When a newer rule replaces or revokes one, name the newer rule instead. Name an amendment only when its base rule is still in force.
 5. List only the rules the applicant must comply with, at most ${MAX_RULES}, most important first. For each give level, official type, number, year, subject, its kind from step 2, and in one sentence why this request needs it. Leave out a number or year you could not confirm.
 6. For each level (national, province, city), say in one sentence whether the request needs one of its rules and why.`
 

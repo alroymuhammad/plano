@@ -55,6 +55,8 @@ export type TavilyMcpConnection = {
   close: () => Promise<void>
 }
 
+export type TavilyMcpConnector = (options?: TavilyMcpOptions) => Promise<TavilyMcpConnection>
+
 export type ChatToolOptions = {
   webSearch?: boolean
   librarySearch?: boolean
@@ -78,6 +80,7 @@ export type FindDocumentsOptions = {
   observability?: PipelineObservabilityOptions
   signal?: AbortSignal
   onStage?: (stage: FindDocumentsStage) => void
+  connectMcp?: TavilyMcpConnector
 }
 
 const LevelSchema = z.enum(['national', 'province', 'city'])
