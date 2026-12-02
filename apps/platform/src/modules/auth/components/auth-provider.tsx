@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { clearUserStorage } from '../../../lib/user-storage'
 import { authClient } from '../client'
@@ -8,6 +8,7 @@ import { AUTH_CHECK_DELAYS_MS, authReducer, initialAuthState, type AuthEvent } f
 
 const SIGN_OUT_UNREACHABLE = 'Unable to reach the server to sign out'
 const SIGN_IN_UNREACHABLE = 'Couldn’t reach Plano. Check your connection and try again.'
+const SIGNED_IN_CHANNEL = 'plano.auth.signed-in'
 
 async function checkSession(): Promise<AuthEvent> {
   try {
@@ -30,6 +31,9 @@ async function checkSession(): Promise<AuthEvent> {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(authReducer, initialAuthState)
   const checkAttempt = state.status === 'unknown' ? state.attempt : null
+  const settled = state.status !== 'unknown' && state.status !== 'unreachable'
+  const { data, error, isPending } = authClient.useSession()
+  const signedInChannel = useRef<BroadcastChannel | null>(null)
 
   useEffect(() => {
     if (checkAttempt === null) {
@@ -51,6 +55,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [checkAttempt])
 
+  useEffect(() => {
+    if (!settled || isPending) {
+      return
+    }
+
+    if (error?.status === 401) {
+      dispatch({ type: 'unauthorized' })
+    }
+
+    if (!error) {
+      dispatch(
+        data
+          ? { type: 'sessionFound', user: data.user, session: data.session }
+          : { type: 'sessionMissing' },
+      )
+    }
+  }, [settled, isPending, error, data])
+
+  useEffect(() => {
+    const channel = new BroadcastChannel(SIGNED_IN_CHANNEL)
+    channel.onmessage = () => authClient.$store.notify('$sessionSignal')
+    signedInChannel.current = channel
+
+    return () => channel.close()
+  }, [])
+
   const commit = useCallback((event: AuthEvent) => flushSync(() => dispatch(event)), [])
 
   const adoptSession = useCallback(async (): Promise<AuthResult> => {
@@ -61,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     commit({ type: 'signedIn', user: event.user, session: event.session })
+    signedInChannel.current?.postMessage('signedIn')
     return {}
   }, [commit])
 
@@ -100,7 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let serverError: string | undefined
 
     try {
-      const { error } = await authClient.signOut({ fetchOptions: { disableSignal: true } })
+      const { error } = await authClient.signOut()
 
       if (error) {
         serverError = error.message ?? SIGN_OUT_UNREACHABLE

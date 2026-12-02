@@ -2,7 +2,7 @@ import { Alert, AlertDescription } from '@plano/ui/components/alert'
 import { Button } from '@plano/ui/components/button'
 import { Field, FieldGroup, FieldLabel } from '@plano/ui/components/field'
 import { Input } from '@plano/ui/components/input'
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthLayout, PasswordInput } from '../../modules/auth/components/auth-layout'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
@@ -13,7 +13,6 @@ export const Route = createFileRoute('/_auth/signup')({
 
 function SignUp() {
   const auth = useAuth()
-  const router = useRouter()
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
 
@@ -34,8 +33,6 @@ function SignUp() {
         setError(authError)
         return
       }
-
-      await router.invalidate()
     } catch {
       setError('Couldn’t reach Plano. Check your connection and try again.')
     } finally {
