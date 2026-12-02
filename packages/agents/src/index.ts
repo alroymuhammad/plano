@@ -3,7 +3,6 @@ export { ingestDocument, ingestLibraryDocument } from './workflows/ingest-docume
 export { deleteLibraryPassages, updateLibraryDocumentTitle } from './utils/qdrant'
 export { DEFAULT_COMPACTION, runAgent } from './core'
 export { buildMentionedLibraryDocumentsBlock } from './instruction'
-export { connectTavilyMcp, TAVILY_MCP_MAX_CALLS, TAVILY_MCP_URL } from './mcp/tavily'
 export { createChatTools } from './tools/tools'
 export { createSearchLibraryTool, SEARCH_LIBRARY_TOOL_NAME } from './tools/search-library'
 export { webSearchTool } from './tools/web-search'
@@ -26,7 +25,4 @@ export type {
   SearchLibraryOptions,
   SearchLibraryPassage,
   SearchLibraryToolResult,
-  TavilyMcpConnection,
-  TavilyMcpConnector,
-  TavilyMcpOptions,
 } from './types'
