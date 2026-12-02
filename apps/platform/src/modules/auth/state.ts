@@ -31,7 +31,9 @@ export function authReducer(state: AuthState, event: AuthEvent): AuthState {
     case 'authenticated':
       return reduceAuthenticated(state, event)
     case 'anonymous':
-      return event.type === 'signedIn' ? signedInState(event) : state
+      return event.type === 'signedIn' || event.type === 'sessionFound'
+        ? signedInState(event)
+        : state
     case 'expired':
       return reduceExpired(state, event)
   }
@@ -61,11 +63,16 @@ function nextCheckState(attempt: number): AuthState {
   return { status: 'unreachable' }
 }
 
-function reduceAuthenticated(state: AuthState, event: AuthEvent): AuthState {
+function reduceAuthenticated(
+  state: Extract<AuthState, { status: 'authenticated' }>,
+  event: AuthEvent,
+): AuthState {
   switch (event.type) {
     case 'sessionMissing':
     case 'unauthorized':
       return { status: 'expired' }
+    case 'sessionFound':
+      return event.user.id === state.user.id ? state : { status: 'expired' }
     case 'signedOut':
       return { status: 'anonymous' }
     default:
@@ -76,6 +83,7 @@ function reduceAuthenticated(state: AuthState, event: AuthEvent): AuthState {
 function reduceExpired(state: AuthState, event: AuthEvent): AuthState {
   switch (event.type) {
     case 'signedIn':
+    case 'sessionFound':
       return signedInState(event)
     case 'signedOut':
       return { status: 'anonymous' }

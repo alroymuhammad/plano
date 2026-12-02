@@ -97,6 +97,33 @@ describe('authReducer: authenticated', () => {
   })
 })
 
+describe('authReducer: background session results', () => {
+  it('a session found while anonymous (signed in in another tab) is authenticated', () => {
+    assert.deepEqual(run({ status: 'anonymous' }, [found]), authenticated)
+  })
+
+  it('a session found while expired is authenticated', () => {
+    assert.deepEqual(run({ status: 'expired' }, [found]), authenticated)
+  })
+
+  it('a session found for the same user keeps the Analyst authenticated', () => {
+    const newSession = { id: 'session-2', userId: 'user-1' } as AuthSession['session']
+    const state = run(authenticated, [{ type: 'sessionFound', user, session: newSession }])
+
+    assert.equal(state.status, 'authenticated')
+  })
+
+  it('a session found for a different user moves to expired', () => {
+    const otherUser = { id: 'user-2', email: 'other@example.com' } as AuthSession['user']
+    const otherSession = { id: 'session-3', userId: 'user-2' } as AuthSession['session']
+
+    assert.deepEqual(
+      run(authenticated, [{ type: 'sessionFound', user: otherUser, session: otherSession }]),
+      { status: 'expired' },
+    )
+  })
+})
+
 describe('authReducer: signing in and out', () => {
   it('signed in from anonymous or expired is authenticated', () => {
     const signedIn: AuthEvent = { type: 'signedIn', user, session }
