@@ -8,6 +8,7 @@ export type {
 } from './types'
 export {
   appendUniqueChatSources,
+  CITATION_MARKER_PATTERN,
   chatSourceKey,
   citationMarkers,
   citedLibrarySources,
