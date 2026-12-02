@@ -16,6 +16,7 @@ import {
   citationMarkdown,
   citationSegments,
   needsSourcesCard,
+  webCitationChipIndex,
 } from '../citations'
 import type { ChatSession } from '../hooks/use-chat-session'
 import type { ChatThreadsController } from '../hooks/use-chat-threads'
@@ -25,7 +26,7 @@ import { ChatAlert } from './chat-alert'
 import { ChatComposer } from './chat-composer'
 import { ChatHistoryView } from './chat-history-view'
 import { ChatSourcesCard } from './chat-sources-card'
-import { CitationChip, CitationPopoverGroup } from './citation-chip'
+import { CitationChip, CitationPopoverGroup, WebCitationChip } from './citation-chip'
 
 const activityLabels: Record<Exclude<ChatActivity, null>, string> = {
   thinking: 'Generating',
@@ -221,6 +222,9 @@ function ChatMessage({
   const chipSources = segments.flatMap((segment) =>
     segment.kind === 'chip' ? [segment.sources] : [],
   )
+  const webChipSources = segments.flatMap((segment) =>
+    segment.kind === 'web' ? [segment.source] : [],
+  )
   const components = {
     a: (props: ComponentProps<'a'>) => {
       const index = citationChipIndex(props.href)
@@ -228,6 +232,13 @@ function ChatMessage({
 
       if (chip) {
         return <CitationChip sources={chip} />
+      }
+
+      const webIndex = webCitationChipIndex(props.href)
+      const webChip = webIndex === undefined ? undefined : webChipSources[webIndex]
+
+      if (webChip) {
+        return <WebCitationChip source={webChip} />
       }
 
       return <ExternalLink {...props} />

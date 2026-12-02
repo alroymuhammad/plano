@@ -6,15 +6,8 @@ import {
 } from '@plano/ui/components/collapsible'
 import { BookOpen, ChevronDown, ExternalLink, Globe, Library } from 'lucide-react'
 import { useState } from 'react'
+import { hostnameOf } from '../citations'
 import type { ChatSource, LibraryChatSource, WebChatSource } from '../types'
-
-function hostnameOf(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
 
 function formatPageSpan(pageStart: number, pageEnd: number) {
   if (pageStart === pageEnd) {
