@@ -1,4 +1,4 @@
-# 0047 — Node's test runner through tsx for platform pure modules
+# 0052 — Node's test runner through tsx for platform pure modules
 
 Status: accepted (extends 0024)
 Date: 2026-12-02
@@ -17,4 +17,4 @@ Date: 2026-12-02
 
 ## Consequences
 
-Pure platform logic gets fast tests with no browser. The browser checks for auth recovery and startup stay manual and local (decision 0047 does not add Playwright to CI). Platform tests run through `tsx`, so they cannot exercise Vite-only features such as `import.meta.env` without extra setup.
+Pure platform logic gets fast tests with no browser. The browser checks for auth recovery and startup stay manual and local (decision 0052 does not add Playwright to CI). Platform tests run through `tsx`, so they cannot exercise Vite-only features such as `import.meta.env` without extra setup.
