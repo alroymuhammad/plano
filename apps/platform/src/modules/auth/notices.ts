@@ -9,7 +9,7 @@ export const AUTH_NOTICES = {
 export type AuthNotice = keyof typeof AUTH_NOTICES
 
 export function parseAuthNotice(value: unknown): AuthNotice | undefined {
-  if (typeof value === 'string' && value in AUTH_NOTICES) {
+  if (typeof value === 'string' && Object.hasOwn(AUTH_NOTICES, value)) {
     return value as AuthNotice
   }
 
