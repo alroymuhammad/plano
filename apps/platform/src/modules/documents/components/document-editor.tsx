@@ -10,6 +10,7 @@ import {
   replaceChangedBlocks,
 } from '../document-markdown'
 import { documentExtensions } from '../document-extensions'
+import { DocumentExport } from './document-export'
 import { DocumentToolbar } from './document-toolbar'
 
 const PLACEHOLDER =
@@ -83,7 +84,10 @@ export function DocumentEditor({
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-col">
       <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-8 py-10">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#1B3B5C]">Document</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#1B3B5C]">Document</p>
+          <DocumentExport title={title} markdown={content} />
+        </div>
 
         <Input
           value={title}

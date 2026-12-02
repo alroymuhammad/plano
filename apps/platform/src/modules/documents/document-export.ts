@@ -1,0 +1,212 @@
+import { Document, HeadingLevel, LevelFormat, Paragraph, TextRun } from 'docx'
+
+const INVALID_FILE_NAME_CHARACTERS = /[\\/:*?"<>|\p{Cc}]/gu
+
+/**
+ * Inline Markdown the editor can write: escapes, bold, italic (`*` or `_`), and both together.
+ * Anything else, such as an unmatched symbol or an inline citation `[1]`, stays as text.
+ */
+const INLINE =
+  /\\([!-/:-@[-`{-~])|\*\*\*(?=\S)([\s\S]*?\S)\*\*\*|\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)([\s\S]*?\S)\*|(?<!\w)_(?=\S)([\s\S]*?\S)_(?!\w)/g
+const HEADING_LINE = /^ {0,3}#{1,6}\s+(.*)$/
+const BULLET_LINE = /^\s*[-*+]\s+(.*)$/
+const NUMBERED_LINE = /^\s*\d+[.)]\s+(.*)$/
+
+const BULLETS = 'bullets'
+const NUMBERS = 'numbers'
+const LIST_INDENT = { left: 720, hanging: 360 }
+
+type Style = { bold: boolean; italic: boolean }
+type Run = Style & { text: string }
+type Block =
+  | { kind: 'subheading' | 'body' | 'bullet'; runs: Run[] }
+  | { kind: 'numbered'; runs: Run[]; list: number }
+
+const PLAIN: Style = { bold: false, italic: false }
+
+/** Removes characters that file names cannot contain. An empty name becomes `Untitled`. */
+export function safeFileName(title: string): string {
+  const name = title
+    .replace(INVALID_FILE_NAME_CHARACTERS, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s.]+$/, '')
+    .replace(/^\s+/, '')
+
+  return name || 'Untitled'
+}
+
+/** The title as a level 1 heading, then the editor's Markdown. The title line is left out when blank. */
+export function toMarkdownFile(title: string, markdown: string): string {
+  const heading = title.trim() ? `# ${title.trim()}` : ''
+
+  return [heading, markdown].filter(Boolean).join('\n\n') + '\n'
+}
+
+function append(runs: Run[], text: string, style: Style) {
+  if (text === '') {
+    return
+  }
+
+  const previous = runs.at(-1)
+
+  if (previous && previous.bold === style.bold && previous.italic === style.italic) {
+    previous.text += text
+
+    return
+  }
+
+  runs.push({ text, ...style })
+}
+
+function runsOf(text: string, style: Style = PLAIN, runs: Run[] = []): Run[] {
+  let last = 0
+
+  for (const match of text.matchAll(INLINE)) {
+    const [whole, escaped, boldItalic, bold, italic, underscored] = match
+    const nested = (content: string, change: Style) =>
+      runsOf(content, { ...style, ...change }, runs)
+
+    append(runs, text.slice(last, match.index), style)
+    last = match.index + whole.length
+
+    if (escaped !== undefined) {
+      append(runs, escaped, style)
+      continue
+    }
+
+    if (boldItalic !== undefined) {
+      nested(boldItalic, { bold: true, italic: true })
+      continue
+    }
+
+    if (bold !== undefined) {
+      nested(bold, { bold: true, italic: style.italic })
+      continue
+    }
+
+    nested(italic ?? underscored, { bold: style.bold, italic: true })
+  }
+
+  append(runs, text.slice(last), style)
+
+  return runs
+}
+
+/** Splits the editor's Markdown into the blocks Word has a style for. Every heading becomes a subheading. */
+function blocksOf(markdown: string): Block[] {
+  const blocks: Block[] = []
+  let paragraph: string[] = []
+  let lists = 0
+
+  function flush() {
+    if (paragraph.length === 0) {
+      return
+    }
+
+    blocks.push({ kind: 'body', runs: runsOf(paragraph.join(' ')) })
+    paragraph = []
+  }
+
+  for (const line of markdown.split('\n')) {
+    const heading = HEADING_LINE.exec(line)
+    const bullet = BULLET_LINE.exec(line)
+    const numbered = NUMBERED_LINE.exec(line)
+
+    if (line.trim() === '') {
+      flush()
+      continue
+    }
+
+    if (heading) {
+      flush()
+      blocks.push({ kind: 'subheading', runs: runsOf(heading[1]) })
+      continue
+    }
+
+    if (bullet) {
+      flush()
+      blocks.push({ kind: 'bullet', runs: runsOf(bullet[1]) })
+      continue
+    }
+
+    if (numbered) {
+      flush()
+
+      if (blocks.at(-1)?.kind !== 'numbered') {
+        lists += 1
+      }
+
+      blocks.push({ kind: 'numbered', runs: runsOf(numbered[1]), list: lists })
+      continue
+    }
+
+    paragraph.push(line.trim())
+  }
+
+  flush()
+
+  return blocks
+}
+
+function runOf(run: Run) {
+  return new TextRun({ text: run.text, bold: run.bold, italics: run.italic })
+}
+
+function paragraphOf(block: Block): Paragraph {
+  const children = block.runs.map(runOf)
+
+  if (block.kind === 'subheading') {
+    return new Paragraph({ heading: HeadingLevel.HEADING_2, children })
+  }
+
+  if (block.kind === 'bullet') {
+    return new Paragraph({ numbering: { reference: BULLETS, level: 0 }, children })
+  }
+
+  if (block.kind === 'numbered') {
+    return new Paragraph({
+      numbering: { reference: NUMBERS, level: 0, instance: block.list },
+      children,
+    })
+  }
+
+  return new Paragraph({ children })
+}
+
+/** A Word document with the title in Title style, subheadings in Heading 2, and body text in Normal. */
+export function toDocx(title: string, markdown: string): Document {
+  const titleBlock = title.trim()
+    ? [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(title.trim())] })]
+    : []
+
+  return new Document({
+    title: title.trim() || undefined,
+    numbering: {
+      config: [
+        {
+          reference: BULLETS,
+          levels: [
+            {
+              level: 0,
+              format: LevelFormat.BULLET,
+              text: '•',
+              style: { paragraph: { indent: LIST_INDENT } },
+            },
+          ],
+        },
+        {
+          reference: NUMBERS,
+          levels: [
+            {
+              level: 0,
+              format: LevelFormat.DECIMAL,
+              text: '%1.',
+              style: { paragraph: { indent: LIST_INDENT } },
+            },
+          ],
+        },
+      ],
+    },
+    sections: [{ children: [...titleBlock, ...blocksOf(markdown).map(paragraphOf)] }],
+  })
+}
