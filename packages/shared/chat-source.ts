@@ -179,12 +179,19 @@ export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySourc
   return { ...source, sentences }
 }
 
+const MARKER_ITEM = String.raw`w?\d+(?:\.\d+(?:[-–]\d+)?)?`
+const RANGE_SEPARATOR = /[-–]/
+const WEB_MARKER_PATTERN = /^w(\d+)$/
+
 /**
- * [2], [2.3], [2][5], and the legacy comma list [2, 5] (several Passages).
+ * [2], [2.3], [2.3-5], [2][5], and the legacy comma list [2, 5] (several Passages).
+ * A sentence range [2.3-5] cites sentence 3, where the range starts.
  * [w1] marks a web result; webCitationRefs reads those and citationMarkers skips them.
  */
-export const CITATION_MARKER_PATTERN = /\[(w?\d+(?:\.\d+)?(?:\s*,\s*w?\d+(?:\.\d+)?)*)\]/g
-const WEB_MARKER_PATTERN = /^w(\d+)$/
+export const CITATION_MARKER_PATTERN = new RegExp(
+  `\\[(${MARKER_ITEM}(?:\\s*,\\s*${MARKER_ITEM})*)\\]`,
+  'g',
+)
 
 function citationMarkerOf(item: string): CitationMarker {
   const [ref, sentence] = item.trim().split('.')
@@ -193,7 +200,7 @@ function citationMarkerOf(item: string): CitationMarker {
     return { ref: Number(ref) }
   }
 
-  return { ref: Number(ref), sentence: Number(sentence) }
+  return { ref: Number(ref), sentence: Number(sentence.split(RANGE_SEPARATOR)[0]) }
 }
 
 export function citationMarkers(text: string): CitationMarker[] {

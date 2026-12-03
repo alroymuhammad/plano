@@ -125,6 +125,28 @@ describe('citationSegments', () => {
     ])
   })
 
+  it('holds back a half-typed sentence range while streaming', () => {
+    assert.deepEqual(citationSegments('KDB is 60 percent [2.3-', [second], { streaming: true }), [
+      { kind: 'text', text: 'KDB is 60 percent ' },
+    ])
+    assert.deepEqual(citationSegments('KDB is 60 percent [2.3–6', [second], { streaming: true }), [
+      { kind: 'text', text: 'KDB is 60 percent ' },
+    ])
+  })
+
+  it('turns a sentence range into a chip for its first sentence, with either dash', () => {
+    assert.deepEqual(citationSegments('KDB [2.3-4].', [second], { streaming: false }), [
+      { kind: 'text', text: 'KDB ' },
+      { kind: 'chip', sources: [second] },
+      { kind: 'text', text: '.' },
+    ])
+    assert.deepEqual(citationSegments('KDB [2.3–4].', [second], { streaming: false }), [
+      { kind: 'text', text: 'KDB ' },
+      { kind: 'chip', sources: [second] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+
   it('shows a half-typed marker once the message is no longer streaming', () => {
     assert.deepEqual(citationSegments('Open [2.', [second], { streaming: false }), [
       { kind: 'text', text: 'Open [2.' },
@@ -284,6 +306,22 @@ describe('readableText', () => {
     assert.equal(
       readableText('KDB is 60 percent [2.3].', [library()], []),
       'KDB is 60 percent (RDTR, Ps. 12 ayat (3), p. 42).',
+    )
+  })
+
+  it('reads a sentence range as its first sentence, with either dash', () => {
+    const cited = readableText('KDB is 60 percent [2.3].', [library()], [])
+
+    assert.equal(readableText('KDB is 60 percent [2.3-4].', [library()], []), cited)
+    assert.equal(readableText('KDB is 60 percent [2.3–4].', [library()], []), cited)
+  })
+
+  it('merges a sentence range with a neighbouring marker of the same Pasal', () => {
+    const fourth = library({ sentence: 4, pageStart: 43, pageEnd: 43, quote: 'Sempadan.' })
+
+    assert.equal(
+      readableText('Claim [2.3-4][2.4].', [library(), fourth], []),
+      readableText('Claim [2.3][2.4].', [library(), fourth], []),
     )
   })
 

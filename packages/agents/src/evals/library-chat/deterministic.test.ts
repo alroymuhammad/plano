@@ -699,6 +699,38 @@ describe('library-chat deterministic metrics', () => {
       assert.equal(outcome.outcome, 'pass')
     })
 
+    it('passes when a sentence range starts at a sentence of a retrieved Passage', async () => {
+      const passage = makePassage({
+        sentences: [
+          { index: 1, text: 'Pasal 3' },
+          { index: 2, text: 'Bangunan penunjang dapat dikecualikan dari GSB.' },
+        ],
+      })
+      const output = makeRun({
+        answer: 'Bangunan penunjang dikecualikan dari GSB [1.2-3].',
+        searchCalls: [{ query: 'gsb', passages: [passage] }],
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'pass')
+    })
+
+    it('fails on a sentence range that starts at a sentence the Passage does not have', async () => {
+      const passage = makePassage({
+        sentences: [{ index: 1, text: 'Pasal 3' }],
+      })
+      const output = makeRun({
+        answer: 'Bangunan penunjang dikecualikan dari GSB [1.2–4].',
+        searchCalls: [{ query: 'gsb', passages: [passage] }],
+      })
+
+      const outcome = await citedIdsValid.evaluate(metricArgs(testCase, output))
+
+      assert.equal(outcome.outcome, 'fail')
+      assert.match(outcome.comment ?? '', /1\.2/)
+    })
+
     it('fails on a sentence marker for a sentence the Passage does not have', async () => {
       const passage = makePassage({
         sentences: [{ index: 1, text: 'Pasal 3' }],
