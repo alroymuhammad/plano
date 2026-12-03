@@ -19,7 +19,7 @@ export type CitationSegment =
   | { kind: 'chip'; sources: LibraryChatSource[] }
   | { kind: 'web'; source: WebChatSource }
 
-const HALF_TYPED_MARKER = /\[[\dw.,\s]*$/
+const HALF_TYPED_MARKER = /\[[\dw.,\s–-]*$/
 const LIBRARY_SEARCH_TOOL = 'searchLibrary'
 const WEB_SEARCH_TOOL = 'webSearch'
 const CHIP_HREF = /^#citation-(\d+)$/
