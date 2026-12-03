@@ -8,6 +8,7 @@ import {
   citationSegments,
   needsSourcesCard,
   readableText,
+  streamedSources,
   webCitationChipIndex,
 } from './citations'
 
@@ -139,6 +140,77 @@ describe('citationSegments', () => {
   })
 })
 
+describe('citationSegments while streaming', () => {
+  it('holds back a lone bracket when the message has no source yet', () => {
+    assert.deepEqual(citationSegments('Open [', [], { streaming: true }), [
+      { kind: 'text', text: 'Open ' },
+    ])
+  })
+
+  it('holds back a half-typed marker even when no cited source has a ref yet', () => {
+    assert.deepEqual(citationSegments('Open [1.', [], { streaming: true }), [
+      { kind: 'text', text: 'Open ' },
+    ])
+  })
+})
+
+describe('streamedSources', () => {
+  const passage = {
+    id: 'part-1',
+    type: 'tool',
+    toolName: 'searchLibrary',
+    toolCallId: 'call-1',
+    state: 'output-available',
+    input: {},
+    output: [
+      {
+        document: { id: 'doc-rdtr', title: 'Perda Kota Surabaya Nomor 8 Tahun 2018 tentang RDTR' },
+        pageStart: 42,
+        pageEnd: 42,
+        heading: 'BAB IV › Pasal 12',
+        sentences: [
+          { index: 2, text: 'Bangunan wajib mengikuti garis sempadan.' },
+          { index: 3, text: 'KDB paling tinggi 60 persen dari luas persil.' },
+        ],
+        ref: 2,
+      },
+    ],
+  } as const
+
+  it('resolves the cited sentence from a search result that is still streaming', () => {
+    const text = 'KDB is 60 percent [2.3].'
+    const sources = streamedSources(text, [passage])
+    const cited: LibraryChatSource = {
+      kind: 'library',
+      documentId: 'doc-rdtr',
+      documentTitle: 'Perda Kota Surabaya Nomor 8 Tahun 2018 tentang RDTR',
+      pageStart: 42,
+      pageEnd: 42,
+      heading: 'BAB IV › Pasal 12',
+      quote: 'KDB paling tinggi 60 persen dari luas persil.',
+      ref: 2,
+      sentence: 3,
+    }
+
+    assert.deepEqual(citationSegments(text, sources, { streaming: true }), [
+      { kind: 'text', text: 'KDB is 60 percent ' },
+      { kind: 'chip', sources: [cited] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+
+  it('returns nothing for a marker that no retrieved source matches', () => {
+    assert.deepEqual(streamedSources('Claim [5.1].', [passage]), [])
+  })
+
+  it('returns nothing when no search tool has finished', () => {
+    assert.deepEqual(
+      streamedSources('Claim [2.3].', [{ type: 'text', id: 't', text: 'Claim [2.3].' }]),
+      [],
+    )
+  })
+})
+
 describe('citationMarkdown', () => {
   it('turns chips into inline links that the message renderer can pick up', () => {
     const segments = citationSegments('A [1] and B [2.3].', [first, second], { streaming: false })
@@ -254,6 +326,61 @@ describe('readableText', () => {
     assert.equal(
       readableText('# Title\n\n#### Deep\n\nBody text', [], []),
       '## Title\n\n## Deep\n\nBody text',
+    )
+  })
+
+  it('collapses identical citations written one after another', () => {
+    assert.equal(
+      readableText('Claim [2.3]–[2.3].', [library()], []),
+      'Claim (RDTR, Ps. 12 ayat (3), p. 42).',
+    )
+    assert.equal(readableText('Web [w1] [w1].', [], [web]), 'Web (example.go.id).')
+  })
+
+  it('merges sentences of one source and Pasal into one parenthetical with the page span', () => {
+    const sentenceThree = library({
+      heading: 'Pasal 12',
+      quote: 'KDB paling tinggi 60 persen.',
+      pageStart: 42,
+      pageEnd: 42,
+      sentence: 3,
+    })
+    const sentenceFour = library({
+      heading: 'Pasal 12',
+      quote: 'Sempadan tiga meter.',
+      pageStart: 43,
+      pageEnd: 43,
+      sentence: 4,
+      ref: 2,
+    })
+
+    assert.equal(
+      readableText('Claim [2.3][2.4].', [sentenceThree, sentenceFour], []),
+      'Claim (RDTR, Ps. 12, pp. 42–43).',
+    )
+  })
+
+  it('keeps separate parentheticals for different Pasal of one source', () => {
+    const first = library({
+      heading: 'Pasal 12',
+      quote: 'Satu.',
+      pageStart: 42,
+      pageEnd: 42,
+      ref: 2,
+      sentence: undefined,
+    })
+    const second = library({
+      heading: 'Pasal 13',
+      quote: 'Dua.',
+      pageStart: 44,
+      pageEnd: 44,
+      ref: 3,
+      sentence: undefined,
+    })
+
+    assert.equal(
+      readableText('Claim [2][3].', [first, second], []),
+      'Claim (RDTR, Ps. 12, p. 42; RDTR, Ps. 13, p. 44).',
     )
   })
 
