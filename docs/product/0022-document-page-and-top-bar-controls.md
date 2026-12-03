@@ -9,10 +9,10 @@ The Analysis Document page mixed app controls into the page: the Export button s
 
 ## Decision
 
-- The page shows the document only: the title, then the content. It is centred at a reading width of 720px.
+- The document shows as a sheet on a desk, on medium and wider screens. The sheet is A4 width (794px) and at least A4 height, with 76px margins, so it reads as the page that Word and PDF export produce. Below the medium breakpoint the sheet fills the width with no desk. The page itself holds no chrome, and print removes the desk and the sheet edge.
 - The formatting toolbar and the Export menu sit in the workspace top bar, to the right of the title and save status. Below the medium breakpoint the toolbar hides; Export stays.
-- The style "Body" is renamed **Normal text**. The styles read as Title, Subheading and Normal text, at three clearly different sizes: 30px, 20px and 16px.
-- Word, Markdown and PDF export are unchanged. The Word file uses the same sizes.
+- The style "Body" is renamed **Normal text**. The style picker is replaced by one **Subheading** toggle in the top bar: pressed on a Subheading line, not pressed on Normal text. The styles read as Title, Subheading and Normal text, at three clearly different sizes: 40px, 22px and 16px.
+- Word, Markdown and PDF export are unchanged in behaviour. The Word file keeps the same proportions: Title 30pt, Subheading 16.5pt, Normal text 12pt.
 
 ## Success
 

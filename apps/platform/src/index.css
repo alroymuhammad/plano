@@ -10,6 +10,13 @@
   [data-slot='scroll-area-scrollbar'] {
     display: none;
   }
+
+  /* Radix sets an inline overflow-y: scroll on the viewport, which clips a long document to one screen of the PDF. */
+  [data-slot='scroll-area'],
+  [data-slot='scroll-area-viewport'] {
+    height: auto !important;
+    overflow: visible !important;
+  }
 }
 
 @theme {
