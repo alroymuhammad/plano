@@ -93,6 +93,13 @@ async function paragraphs(title: string, markdown: string): Promise<Paragraph[]>
   return paragraphsOf(parts.get(DOCUMENT_XML) ?? '', listFormats(parts.get(NUMBERING_XML) ?? ''))
 }
 
+/** The list level (`w:ilvl`) of each list paragraph, in document order. */
+async function listLevels(markdown: string): Promise<number[]> {
+  const xml = zipParts(await Packer.toBuffer(toDocx('', markdown))).get(DOCUMENT_XML) ?? ''
+
+  return [...xml.matchAll(/<w:ilvl w:val="(\d+)"\/>/g)].map(([, level]) => Number(level))
+}
+
 function plain(text: string): Run {
   return { text, bold: false, italic: false }
 }
@@ -224,6 +231,30 @@ describe('toDocx', () => {
     const [body] = await paragraphs('', 'Price \\* 2 and 3 \\_ 4.')
 
     assert.deepEqual(body.runs, [plain('Price * 2 and 3 _ 4.')])
+  })
+
+  it('reads italic text that holds bold as italic, with bold inside, and no stray symbols', async () => {
+    const [body] = await paragraphs('', '*italic **and bold** end*')
+
+    assert.deepEqual(body.runs, [
+      { text: 'italic ', bold: false, italic: true },
+      { text: 'and bold', bold: true, italic: true },
+      { text: ' end', bold: false, italic: true },
+    ])
+  })
+
+  it('keeps each nested list item one level deeper than its parent', async () => {
+    const [parent, child, sibling] = await listLevels('- Parent\n  - Child\n- Sibling')
+
+    assert.deepEqual([parent, child, sibling], [0, 1, 0])
+  })
+
+  it('keeps a single newline inside a paragraph as a line break', async () => {
+    const [body] = await paragraphs('', 'Line 1\nLine 2')
+    const xml = zipParts(await Packer.toBuffer(toDocx('', 'Line 1\nLine 2'))).get(DOCUMENT_XML)
+
+    assert.deepEqual(body.runs, [plain('Line 1'), plain('Line 2')])
+    assert.match(xml ?? '', /<w:br\/>/)
   })
 })
 

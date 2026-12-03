@@ -7,20 +7,22 @@ const INVALID_FILE_NAME_CHARACTERS = /[\\/:*?"<>|\p{Cc}]/gu
  * Anything else, such as an unmatched symbol or an inline citation `[1]`, stays as text.
  */
 const INLINE =
-  /\\([!-/:-@[-`{-~])|\*\*\*(?=\S)([\s\S]*?\S)\*\*\*|\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)([\s\S]*?\S)\*|(?<!\w)_(?=\S)([\s\S]*?\S)_(?!\w)/g
+  /\\([!-/:-@[-`{-~])|\*\*\*(?=\S)([\s\S]*?\S)\*\*\*|\*\*(?=\S)([\s\S]*?\S)\*\*|\*(?=\S)((?:\*\*[^*]+\*\*|[^*])+?)(?<!\s)\*|(?<!\w)_(?=\S)([\s\S]*?\S)_(?!\w)/g
 const HEADING_LINE = /^ {0,3}#{1,6}\s+(.*)$/
-const BULLET_LINE = /^\s*[-*+]\s+(.*)$/
-const NUMBERED_LINE = /^\s*\d+[.)]\s+(.*)$/
+const BULLET_LINE = /^(\s*)[-*+]\s+(.*)$/
+const NUMBERED_LINE = /^(\s*)\d+[.)]\s+(.*)$/
 
 const BULLETS = 'bullets'
 const NUMBERS = 'numbers'
+const LIST_DEPTH = 9
 const LIST_INDENT = { left: 720, hanging: 360 }
 
 type Style = { bold: boolean; italic: boolean }
 type Run = Style & { text: string }
 type Block =
-  | { kind: 'subheading' | 'body' | 'bullet'; runs: Run[] }
-  | { kind: 'numbered'; runs: Run[]; list: number }
+  | { kind: 'subheading' | 'body'; runs: Run[] }
+  | { kind: 'bullet'; runs: Run[]; level: number }
+  | { kind: 'numbered'; runs: Run[]; level: number; list: number }
 
 const PLAIN: Style = { bold: false, italic: false }
 
@@ -103,7 +105,7 @@ function blocksOf(markdown: string): Block[] {
       return
     }
 
-    blocks.push({ kind: 'body', runs: runsOf(paragraph.join(' ')) })
+    blocks.push({ kind: 'body', runs: runsOf(paragraph.join('\n')) })
     paragraph = []
   }
 
@@ -125,7 +127,7 @@ function blocksOf(markdown: string): Block[] {
 
     if (bullet) {
       flush()
-      blocks.push({ kind: 'bullet', runs: runsOf(bullet[1]) })
+      blocks.push({ kind: 'bullet', runs: runsOf(bullet[2]), level: levelOf(bullet[1]) })
       continue
     }
 
@@ -136,7 +138,12 @@ function blocksOf(markdown: string): Block[] {
         lists += 1
       }
 
-      blocks.push({ kind: 'numbered', runs: runsOf(numbered[1]), list: lists })
+      blocks.push({
+        kind: 'numbered',
+        runs: runsOf(numbered[2]),
+        level: levelOf(numbered[1]),
+        list: lists,
+      })
       continue
     }
 
@@ -148,29 +155,60 @@ function blocksOf(markdown: string): Block[] {
   return blocks
 }
 
-function runOf(run: Run) {
-  return new TextRun({ text: run.text, bold: run.bold, italics: run.italic })
+/** Two spaces of indentation per list level, as the editor writes nested lists. */
+function levelOf(indent: string): number {
+  return Math.min(Math.floor(indent.length / 2), LIST_DEPTH - 1)
+}
+
+/** One Word run per line of text, so a newline inside a paragraph becomes a line break. */
+function childrenOf(runs: Run[]): TextRun[] {
+  return runs.flatMap((run) =>
+    run.text.split('\n').map((text, index) => runOf({ ...run, text }, index > 0)),
+  )
+}
+
+function runOf(run: Run, lineBreak: boolean) {
+  return new TextRun({
+    text: run.text,
+    bold: run.bold,
+    italics: run.italic,
+    break: lineBreak ? 1 : undefined,
+  })
 }
 
 function paragraphOf(block: Block): Paragraph {
-  const children = block.runs.map(runOf)
+  const children = childrenOf(block.runs)
 
   if (block.kind === 'subheading') {
     return new Paragraph({ heading: HeadingLevel.HEADING_2, children })
   }
 
   if (block.kind === 'bullet') {
-    return new Paragraph({ numbering: { reference: BULLETS, level: 0 }, children })
+    return new Paragraph({ numbering: { reference: BULLETS, level: block.level }, children })
   }
 
   if (block.kind === 'numbered') {
     return new Paragraph({
-      numbering: { reference: NUMBERS, level: 0, instance: block.list },
+      numbering: { reference: NUMBERS, level: block.level, instance: block.list },
       children,
     })
   }
 
   return new Paragraph({ children })
+}
+
+function listLevels(
+  format: (typeof LevelFormat)[keyof typeof LevelFormat],
+  text: (level: number) => string,
+) {
+  return Array.from({ length: LIST_DEPTH }, (_, level) => ({
+    level,
+    format,
+    text: text(level),
+    style: {
+      paragraph: { indent: { left: LIST_INDENT.left * (level + 1), hanging: LIST_INDENT.hanging } },
+    },
+  }))
 }
 
 /** A Word document with the title in Title style, subheadings in Heading 2, and body text in Normal. */
@@ -214,25 +252,11 @@ export function toDocx(title: string, markdown: string): Document {
       config: [
         {
           reference: BULLETS,
-          levels: [
-            {
-              level: 0,
-              format: LevelFormat.BULLET,
-              text: '•',
-              style: { paragraph: { indent: LIST_INDENT } },
-            },
-          ],
+          levels: listLevels(LevelFormat.BULLET, () => '•'),
         },
         {
           reference: NUMBERS,
-          levels: [
-            {
-              level: 0,
-              format: LevelFormat.DECIMAL,
-              text: '%1.',
-              style: { paragraph: { indent: LIST_INDENT } },
-            },
-          ],
+          levels: listLevels(LevelFormat.DECIMAL, (level) => `%${level + 1}.`),
         },
       ],
     },

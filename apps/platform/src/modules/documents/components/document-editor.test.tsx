@@ -2,7 +2,7 @@ import '../../../lib/test-dom'
 import assert from 'node:assert/strict'
 import { afterEach, describe, it, mock } from 'node:test'
 import type { Editor } from '@tiptap/react'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DocumentEditor } from './document-editor'
 
 type Props = {
@@ -137,6 +137,58 @@ describe('DocumentEditor inline code', () => {
   })
 })
 
+describe('DocumentEditor downgrades Markdown it cannot show', () => {
+  afterEach(cleanup)
+
+  function textOf(content: string) {
+    const { editor } = renderEditor({ content })
+
+    return editor().getText()
+  }
+
+  it('keeps the words of inline code', () => {
+    assert.equal(textOf('Use `code` here.'), 'Use code here.')
+  })
+
+  it('keeps each line of a fenced code block as paragraph text', () => {
+    const text = textOf('Before.\n\n```\nline one\nline two\n```\n\nAfter.')
+
+    assert.ok(text.includes('line one'), text)
+    assert.ok(text.includes('line two'), text)
+    assert.ok(text.includes('After.'), text)
+  })
+
+  it('keeps the cell text of a table', () => {
+    const text = textOf('| Name | Size |\n| --- | --- |\n| Alpha | 4 |')
+
+    assert.ok(text.includes('Name'), text)
+    assert.ok(text.includes('Alpha'), text)
+    assert.ok(text.includes('4'), text)
+  })
+
+  it('keeps the paragraphs on either side of a horizontal rule', () => {
+    assert.equal(
+      textOf('Before paragraph.\n\n---\n\nAfter paragraph.'),
+      'Before paragraph.\n\nAfter paragraph.',
+    )
+  })
+
+  it('keeps the label of a link', () => {
+    assert.equal(
+      textOf('See [the regulation](https://example.com/perda) for scope.'),
+      'See the regulation for scope.',
+    )
+  })
+
+  it('keeps the text of a block quote', () => {
+    assert.ok(textOf('> Quoted text here.').includes('Quoted text here.'))
+  })
+
+  it('keeps the text of strikethrough', () => {
+    assert.equal(textOf('This ~~old~~ new.'), 'This old new.')
+  })
+})
+
 describe('DocumentEditor external append', () => {
   afterEach(cleanup)
 
@@ -171,6 +223,40 @@ describe('DocumentEditor external append', () => {
   })
 })
 
+describe('DocumentEditor typing before an external append', () => {
+  afterEach(cleanup)
+
+  it('keeps the cursor in the typed paragraph when a trailing space and empty paragraph are present', () => {
+    const { editor, rerender, onContentChange } = renderEditor({ content: 'First paragraph.' })
+
+    editor().chain().focus('end').insertContent(' ').run()
+    editor().chain().focus('end').splitBlock().run()
+
+    const typed = onContentChange.mock.calls.at(-1)?.arguments[0] ?? ''
+    const callsBefore = onContentChange.mock.callCount()
+
+    rerender(
+      <DocumentEditor
+        title="Zoning memo"
+        content={`${typed}\n\n### Added`}
+        hint="Changes save automatically"
+        onTitleChange={() => {}}
+        onTitleCommit={() => {}}
+        onTitleFocusChange={() => {}}
+        onContentChange={onContentChange}
+        onEditor={() => {}}
+      />,
+    )
+
+    const { selection, doc } = editor().state
+
+    assert.equal(selection.$from.parent.type.name, 'paragraph')
+    assert.equal(selection.$from.parent.content.size, 0)
+    assert.equal(selection.from, doc.content.size - 1)
+    assert.ok(onContentChange.mock.callCount() - callsBefore <= 1)
+  })
+})
+
 describe('DocumentEditor text display', () => {
   afterEach(cleanup)
 
@@ -192,6 +278,114 @@ describe('DocumentEditor text display', () => {
     assert.ok(editorClasses().includes('whitespace-pre-wrap'))
     assert.equal(editor().getMarkdown().trimEnd(), content)
     assert.equal(onContentChange.mock.callCount(), 0)
+  })
+})
+
+describe('DocumentEditor title field', () => {
+  afterEach(cleanup)
+
+  function renderTitle(title: string) {
+    return render(
+      <DocumentEditor
+        title={title}
+        content=""
+        hint="Changes save automatically"
+        onTitleChange={() => {}}
+        onTitleCommit={() => {}}
+        onTitleFocusChange={() => {}}
+        onContentChange={() => {}}
+        onEditor={() => {}}
+      />,
+    )
+  }
+
+  it('prints Untitled in place of an empty title, and the title otherwise', () => {
+    const { unmount } = renderTitle('')
+
+    assert.ok(screen.getByText('Untitled', { selector: 'p' }))
+    assert.ok(
+      screen.getByRole('textbox', { name: 'Document title' }).className.includes('print:hidden'),
+    )
+    unmount()
+
+    renderTitle('Zoning memo')
+
+    assert.ok(screen.getByText('Zoning memo', { selector: 'p' }))
+    assert.equal(screen.queryByText('Untitled', { selector: 'p' }), null)
+  })
+
+  it('sizes the title field to its text, so a long title grows instead of scrolling', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
+
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => 120,
+    })
+
+    try {
+      renderTitle('A very long title')
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', descriptor)
+      }
+    }
+
+    assert.equal(screen.getByRole('textbox', { name: 'Document title' }).style.height, '120px')
+  })
+})
+
+describe('DocumentEditor desk and sheet', () => {
+  afterEach(cleanup)
+
+  it('draws the desk and sheet on the main container width, not the viewport', () => {
+    renderEditor({ content: 'Body text.' })
+
+    const sheet = screen.getByRole('textbox', { name: 'Document title' }).parentElement
+    const desk = sheet?.parentElement
+    const deskClasses = desk?.className.split(/\s+/) ?? []
+    const sheetClasses = sheet?.className.split(/\s+/) ?? []
+
+    assert.ok(deskClasses.includes('@min-[858px]/main:bg-[#F3F5F8]'))
+    assert.ok(deskClasses.includes('@min-[858px]/main:pt-10'))
+    assert.ok(sheetClasses.includes('@min-[858px]/main:max-w-[794px]'))
+    assert.ok(sheetClasses.includes('@min-[858px]/main:min-h-[1123px]'))
+    assert.ok(sheetClasses.includes('@min-[858px]/main:px-[76px]'))
+    assert.equal(
+      [...deskClasses, ...sheetClasses].filter((name) => name.startsWith('md:')).length,
+      0,
+    )
+  })
+})
+
+describe('DocumentEditor title Enter before the editor is ready', () => {
+  afterEach(cleanup)
+
+  it('focuses the content once the editor is created, when Enter came first', async () => {
+    let pressed = false
+
+    render(
+      <DocumentEditor
+        title="Zoning memo"
+        content="Body text."
+        hint="Changes save automatically"
+        onTitleChange={() => {}}
+        onTitleCommit={() => {}}
+        onTitleFocusChange={() => {}}
+        onContentChange={() => {}}
+        onEditor={(editor) => {
+          if (editor === null && !pressed) {
+            pressed = true
+            fireEvent.keyDown(screen.getByRole('textbox', { name: 'Document title' }), {
+              key: 'Enter',
+            })
+          }
+        }}
+      />,
+    )
+
+    await act(async () => {})
+
+    assert.equal(document.activeElement === screen.getByLabelText('Document content'), true)
   })
 })
 

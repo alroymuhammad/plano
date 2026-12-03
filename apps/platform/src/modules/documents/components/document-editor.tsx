@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/react'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { documentExtensions } from '../document-extensions'
 import {
   countWords,
@@ -35,6 +35,8 @@ export function DocumentEditor({
   const onContentChangeRef = useRef(onContentChange)
   const leaveRef = useRef({ onEditor, onTitleFocusChange })
   const loadedRef = useRef(false)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
+  const contentFocusRef = useRef(false)
   const editor = useEditor({
     extensions: documentExtensions,
     immediatelyRender: false,
@@ -50,6 +52,17 @@ export function DocumentEditor({
     },
   })
 
+  useLayoutEffect(() => {
+    const field = titleRef.current
+
+    if (!field) {
+      return
+    }
+
+    field.style.height = 'auto'
+    field.style.height = `${field.scrollHeight}px`
+  }, [title])
+
   useEffect(() => {
     onContentChangeRef.current = onContentChange
   }, [onContentChange])
@@ -57,6 +70,13 @@ export function DocumentEditor({
   useEffect(() => {
     onEditor?.(editor)
   }, [editor, onEditor])
+
+  useEffect(() => {
+    if (editor && contentFocusRef.current) {
+      contentFocusRef.current = false
+      editor.commands.focus('start')
+    }
+  }, [editor])
 
   useEffect(() => {
     leaveRef.current = { onEditor, onTitleFocusChange }
@@ -94,9 +114,10 @@ export function DocumentEditor({
   }, [editor, content])
 
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-col bg-white md:bg-[#F3F5F8] md:pt-10 print:min-h-0 print:bg-white print:pt-0">
-      <div className="flex w-full flex-1 flex-col bg-white px-6 py-6 md:mx-auto md:max-w-[794px] md:min-h-[1123px] md:flex-none md:rounded-[2px] md:px-[76px] md:py-[76px] md:shadow-[0_1px_2px_rgba(15,30,46,0.04),0_8px_24px_rgba(15,30,46,0.06)] md:ring-1 md:ring-[#E3E9EF] print:max-w-none print:min-h-0 print:p-0 print:shadow-none print:ring-0">
+    <div className="flex min-h-[calc(100dvh-3rem)] flex-col bg-white @min-[858px]/main:bg-[#F3F5F8] @min-[858px]/main:pt-10 print:min-h-0 print:bg-white print:pt-0">
+      <div className="flex w-full flex-1 flex-col bg-white px-6 py-6 @min-[858px]/main:mx-auto @min-[858px]/main:max-w-[794px] @min-[858px]/main:min-h-[1123px] @min-[858px]/main:flex-none @min-[858px]/main:rounded-[2px] @min-[858px]/main:px-[76px] @min-[858px]/main:py-[76px] @min-[858px]/main:shadow-[0_1px_2px_rgba(15,30,46,0.04),0_8px_24px_rgba(15,30,46,0.06)] @min-[858px]/main:ring-1 @min-[858px]/main:ring-[#E3E9EF] print:max-w-none print:min-h-0 print:p-0 print:shadow-none print:ring-0">
         <textarea
+          ref={titleRef}
           value={title}
           onChange={(event) => onTitleChange(event.target.value)}
           onFocus={() => onTitleFocusChange(true)}
@@ -108,15 +129,23 @@ export function DocumentEditor({
             if (event.key === 'Enter') {
               event.preventDefault()
               onTitleCommit()
-              editor?.commands.focus('start')
+
+              if (editor) {
+                editor.commands.focus('start')
+              } else {
+                contentFocusRef.current = true
+              }
             }
           }}
           rows={1}
           placeholder="Untitled"
           aria-label="Document title"
           maxLength={200}
-          className="mb-8 block w-full field-sizing-content resize-none overflow-hidden bg-transparent text-[40px] leading-[1.15] font-semibold tracking-[-0.025em] text-[#0F1E2E] outline-none placeholder:text-[#5E7287] print:text-black"
+          className="mb-8 block w-full field-sizing-content resize-none overflow-hidden bg-transparent text-[40px] leading-[1.15] font-semibold tracking-[-0.025em] text-[#0F1E2E] outline-none placeholder:text-[#5E7287] print:hidden print:text-black"
         />
+        <p className="hidden mb-8 break-words text-[40px] leading-[1.15] font-semibold tracking-[-0.025em] text-[#0F1E2E] print:block print:text-black">
+          {title || 'Untitled'}
+        </p>
 
         <div className="relative flex min-h-[360px] flex-1 flex-col print:min-h-0">
           {!content.trim() && (
@@ -128,7 +157,7 @@ export function DocumentEditor({
         </div>
       </div>
 
-      <footer className="flex w-full shrink-0 items-center justify-between px-6 pt-4 pb-6 text-xs text-[#5E7287] md:mx-auto md:max-w-[794px] md:px-1 md:pb-24 print:hidden">
+      <footer className="flex w-full shrink-0 items-center justify-between px-6 pt-4 pb-6 text-xs text-[#5E7287] @min-[858px]/main:mx-auto @min-[858px]/main:max-w-[794px] @min-[858px]/main:px-1 @min-[858px]/main:pb-24 print:hidden">
         <span>{hint}</span>
         <span>{words === 1 ? '1 word' : `${words} words`}</span>
       </footer>
