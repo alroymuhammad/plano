@@ -113,6 +113,30 @@ describe('DocumentEditor heading normalisation', () => {
   })
 })
 
+describe('DocumentEditor inline code', () => {
+  afterEach(cleanup)
+
+  it('keeps inline code text as plain text when loading Markdown', () => {
+    const { editor } = renderEditor({
+      content:
+        'In the uploaded regulation (Library document `2025perda3578003`), see the stored title `2025perda3578003`.',
+    })
+
+    assert.equal(
+      editor().getText(),
+      'In the uploaded regulation (Library document 2025perda3578003), see the stored title 2025perda3578003.',
+    )
+  })
+
+  it('keeps inline code text as plain text when pasted', () => {
+    const { editor } = renderEditor({ content: '' })
+
+    editor().view.pasteText('Stored title `set_a_b`.')
+
+    assert.equal(editor().getText(), 'Stored title set_a_b.')
+  })
+})
+
 describe('DocumentEditor external append', () => {
   afterEach(cleanup)
 

@@ -3,6 +3,15 @@ import type { Editor, JSONContent } from '@tiptap/react'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 const SUBHEADING_LEVEL = 2
+const INLINE_CODE = /`([^`\n]+)`/g
+
+/**
+ * Inline code has no style in an Analysis Document (decision 0021), and the schema has no code mark,
+ * so the parser would drop its text. Its text stays as plain text, with `*` and `_` escaped.
+ */
+function plainInlineCode(markdown: string): string {
+  return markdown.replace(INLINE_CODE, (_match, code: string) => code.replace(/[*_]/g, '\\$&'))
+}
 
 export function subheadingsOnly(node: JSONContent): JSONContent {
   const next =
@@ -22,7 +31,7 @@ export function markdownOf(editor: Editor): string {
 
 /** The editor's document for a Markdown string, with every heading as a Subheading. The Markdown parser drops headings the schema doesn't allow, so the headings are rewritten to level 2 first. */
 export function documentFromMarkdown(editor: Editor, markdown: string): ProseMirrorNode {
-  const json = editor.storage.markdown.manager.parse(subheadingMarkdown(markdown))
+  const json = editor.storage.markdown.manager.parse(subheadingMarkdown(plainInlineCode(markdown)))
   const doc = ProseMirrorNode.fromJSON(editor.schema, subheadingsOnly(json))
 
   if (doc.childCount > 0) {
