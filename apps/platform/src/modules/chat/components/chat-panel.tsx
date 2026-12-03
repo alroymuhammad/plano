@@ -18,6 +18,7 @@ import {
   citationSegments,
   needsSourcesCard,
   readableText,
+  streamedSources,
   webCitationChipIndex,
 } from '../citations'
 import type { ChatSession } from '../hooks/use-chat-session'
@@ -220,11 +221,12 @@ function ChatMessage({
     return null
   }
 
-  const segments = citationSegments(text, sources, { streaming })
+  const citable = sources.length > 0 ? sources : streamedSources(text, message.parts)
+  const segments = citationSegments(text, citable, { streaming })
   const readable = readableText(
     text,
-    sources.filter((source): source is LibraryChatSource => source.kind === 'library'),
-    sources.filter((source): source is WebChatSource => source.kind === 'web'),
+    citable.filter((source): source is LibraryChatSource => source.kind === 'library'),
+    citable.filter((source): source is WebChatSource => source.kind === 'web'),
   )
   const chipSources = segments.flatMap((segment) =>
     segment.kind === 'chip' ? [segment.sources] : [],

@@ -110,6 +110,14 @@ describe('CitationChip', () => {
     assert.equal(screen.getByRole('dialog').hasAttribute('data-instant'), false)
   })
 
+  it('drops the zoom and slide enter under reduced motion, which the shared popover would otherwise keep', () => {
+    renderChip([rdtr])
+
+    fireEvent.click(screen.getByRole('button', { name: /RDTR/ }))
+
+    assert.match(screen.getByRole('dialog').className, /motion-reduce:!animate-none/)
+  })
+
   it('opens on hover after a short delay, then switches to the next chip at once', async () => {
     renderChip([wholePassage, rdtr])
     const [first, second] = screen.getAllByRole('button', { name: /❝/ })
@@ -147,6 +155,16 @@ describe('WebCitationChip', () => {
     assert.equal(link.getAttribute('target'), '_blank')
     assert.equal(link.getAttribute('rel'), 'noopener noreferrer')
     assert.equal(link.textContent?.includes('www.'), false)
+  })
+
+  it('opens without motion when the link gets keyboard focus', async () => {
+    renderWebChip(web)
+
+    fireEvent.focus(screen.getByRole('link'))
+
+    await waitFor(() => assert.ok(screen.getByRole('dialog')))
+    assert.ok(screen.getByRole('dialog').hasAttribute('data-instant'))
+    assert.match(screen.getByRole('dialog').className, /motion-reduce:!animate-none/)
   })
 
   it('shows the page title and hostname in a popover on hover', async () => {

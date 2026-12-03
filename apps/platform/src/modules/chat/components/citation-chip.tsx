@@ -27,6 +27,7 @@ type CitationPopoverGroupValue = {
   hoverEnter: (key: string) => void
   hoverLeave: (key: string) => void
   press: (key: string, keyboard: boolean) => void
+  focusOpen: (key: string) => void
   dismiss: () => void
 }
 
@@ -95,13 +96,25 @@ export function CitationPopoverGroup({ children }: { children: ReactNode }) {
     setOpen({ key, pinned: true, instant: keyboard })
   }
 
+  function focusOpen(key: string) {
+    cancel()
+
+    if (open?.key === key || open?.pinned) {
+      return
+    }
+
+    setOpen({ key, pinned: false, instant: true })
+  }
+
   function dismiss() {
     cancel()
     setOpen(null)
   }
 
   return (
-    <CitationPopoverContext.Provider value={{ open, hoverEnter, hoverLeave, press, dismiss }}>
+    <CitationPopoverContext.Provider
+      value={{ open, hoverEnter, hoverLeave, press, focusOpen, dismiss }}
+    >
       {children}
     </CitationPopoverContext.Provider>
   )
@@ -203,7 +216,7 @@ function CitationItem({
             group.hoverLeave(id)
           }
         }}
-        className="w-80 max-w-[calc(100vw-2rem)] [--tw-ease:cubic-bezier(0.23,1,0.32,1)] animation-duration-150 p-3 text-xs data-[instant]:!animate-none motion-reduce:animate-none"
+        className="w-80 max-w-[calc(100vw-2rem)] [--tw-ease:cubic-bezier(0.23,1,0.32,1)] animation-duration-150 p-3 text-xs data-[instant]:!animate-none motion-reduce:!animate-none"
       >
         <p className="font-medium leading-snug break-words text-[#0F1E2E]">
           {source.documentTitle}
@@ -232,6 +245,7 @@ export function WebCitationChip({ source }: { source: WebChatSource }) {
   const id = useId()
   const group = useCitationPopoverGroup()
   const open = group.open?.key === id
+  const instant = open && group.open?.instant === true
   const safe = isSafeExternalUrl(source.url)
   const hostname = safe ? hostnameOf(source.url) : null
   const handlers = {
@@ -271,7 +285,7 @@ export function WebCitationChip({ source }: { source: WebChatSource }) {
             target="_blank"
             rel="noopener noreferrer"
             className={chipClass}
-            onFocus={() => group.hoverEnter(id)}
+            onFocus={() => group.focusOpen(id)}
             onBlur={() => group.hoverLeave(id)}
             {...handlers}
           >
@@ -287,6 +301,7 @@ export function WebCitationChip({ source }: { source: WebChatSource }) {
         side="top"
         align="start"
         sideOffset={6}
+        data-instant={instant ? '' : undefined}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onPointerEnter={(event) => {
           if (event.pointerType === 'mouse') {
@@ -298,7 +313,7 @@ export function WebCitationChip({ source }: { source: WebChatSource }) {
             group.hoverLeave(id)
           }
         }}
-        className="w-80 max-w-[calc(100vw-2rem)] [--tw-ease:cubic-bezier(0.23,1,0.32,1)] animation-duration-150 p-3 text-xs motion-reduce:animate-none"
+        className="w-80 max-w-[calc(100vw-2rem)] [--tw-ease:cubic-bezier(0.23,1,0.32,1)] animation-duration-150 p-3 text-xs data-[instant]:!animate-none motion-reduce:!animate-none"
       >
         <p className="font-medium leading-snug break-words text-[#0F1E2E]">{source.title}</p>
         {hostname && <p className="mt-1 truncate text-[11px] text-[#5E7287]">{hostname}</p>}
