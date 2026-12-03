@@ -1,6 +1,6 @@
 # 0022 — Document page and top bar controls
 
-Status: accepted; amends 0021
+Status: accepted; amends 0021; amended by 0023
 Date: 2026-12-02
 
 ## Problem

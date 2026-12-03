@@ -1,6 +1,6 @@
 # 0058 — Editor and title focus handed to the top bar by context
 
-Status: accepted
+Status: accepted; amended by 0059
 Date: 2026-12-02
 
 ## Context
