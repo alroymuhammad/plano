@@ -179,13 +179,13 @@ export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySourc
   return { ...source, sentences }
 }
 
-const MARKER_ITEM = String.raw`w?\d+(?:\.\d+(?:[-–]\d+)?)?`
+const MARKER_ITEM = String.raw`w?\d+(?:\.\d+(?:[-–]\d+(?:\.\d+)?)?)?`
 const RANGE_SEPARATOR = /[-–]/
 const WEB_MARKER_PATTERN = /^w(\d+)$/
 
 /**
  * [2], [2.3], [2.3-5], [2][5], and the legacy comma list [2, 5] (several Passages).
- * A sentence range [2.3-5] cites sentence 3, where the range starts.
+ * A sentence range [2.3-5] or [2.3-2.5] cites sentence 3, where the range starts.
  * [w1] marks a web result; webCitationRefs reads those and citationMarkers skips them.
  */
 export const CITATION_MARKER_PATTERN = new RegExp(

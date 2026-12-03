@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import type { UIMessage } from '@plano/ui/chat'
 import type { ChatSource, LibraryChatSource, WebChatSource } from '@plano/shared'
 import {
   citationChipIndex,
@@ -7,6 +8,7 @@ import {
   citationMarkdown,
   citationSegments,
   needsSourcesCard,
+  partsOfTurn,
   readableText,
   streamedSources,
   webCitationChipIndex,
@@ -145,6 +147,18 @@ describe('citationSegments', () => {
       { kind: 'chip', sources: [second] },
       { kind: 'text', text: '.' },
     ])
+  })
+
+  it('turns a sentence range whose end is written with its passage as a chip for its first sentence', () => {
+    assert.deepEqual(citationSegments('KDB [2.3-2.4].', [second], { streaming: false }), [
+      { kind: 'text', text: 'KDB ' },
+      { kind: 'chip', sources: [second] },
+      { kind: 'text', text: '.' },
+    ])
+    assert.equal(
+      readableText('KDB [2.3-2.4].', [library()], []),
+      readableText('KDB [2.3].', [library()], []),
+    )
   })
 
   it('shows a half-typed marker once the message is no longer streaming', () => {
@@ -426,5 +440,203 @@ describe('readableText', () => {
     const output = readableText('A [1][2.3] B [w1] C [1, 2.3] D [9.9]', [first, second], [web])
 
     assert.doesNotMatch(output, /\[[\dw.,\s]*\]/)
+  })
+})
+
+describe('a turn whose search results sit on an earlier message', () => {
+  // Shape captured from the running server: the tool parts finish on one assistant message, and the
+  // answer text streams on the next one.
+  const libraryOutput = [
+    {
+      passageId: 'doc-rdtr:128',
+      document: {
+        id: 'doc-rdtr',
+        title: '2025perda3578003',
+        type: 'Dokumen',
+        number: null,
+        year: null,
+      },
+      pageStart: 143,
+      pageEnd: 144,
+      heading: '2025perda3578003 › BAB IX › Pasal 75',
+      sentences: [
+        { index: 1, text: 'egiatan yang diperbolehkan dengan yaitu sarana' },
+        { index: 2, text: 'pelengkap jalan, prasarana, instalasi utilitas dan' },
+        { index: 9, text: 'KDB paling tinggi 60 persen dari luas persil.' },
+      ],
+      ref: 2,
+      score: 0.81,
+    },
+    {
+      passageId: 'doc-rdtr:146',
+      document: {
+        id: 'doc-rdtr',
+        title: '2025perda3578003',
+        type: 'Dokumen',
+        number: null,
+        year: null,
+      },
+      pageStart: 160,
+      pageEnd: 162,
+      heading: '2025perda3578003 › BAB IX › Pasal 91',
+      sentences: [
+        { index: 1, text: 'Pasal 91' },
+        { index: 2, text: '(1) Ketentuan Khusus Kawasan Rawan Bencana sebagaimana' },
+      ],
+      ref: 4,
+      score: 0.7,
+    },
+  ]
+
+  const toolMessage: UIMessage = {
+    id: 'm-tools',
+    role: 'assistant',
+    parts: [
+      { id: 'p-reason', type: 'reasoning', text: 'Searching the Library.' },
+      {
+        id: 'p-search-1',
+        type: 'tool',
+        toolName: 'searchLibrary',
+        toolCallId: 'tool_0',
+        state: 'output-available',
+        input: { query: 'KDB KLB' },
+        output: libraryOutput,
+      },
+    ],
+  }
+
+  it('resolves complete markers in the streaming text message from the earlier search result', () => {
+    const streamingText: UIMessage = {
+      id: 'm-text',
+      role: 'assistant',
+      parts: [
+        {
+          id: 'p-text',
+          type: 'text',
+          text: 'KDB diatur dalam Pasal 75 [2.2][2.9][4.2] dan [2.',
+        },
+      ],
+    }
+    const messages = [toolMessage, streamingText]
+    const text = 'KDB diatur dalam Pasal 75 [2.2][2.9][4.2] dan [2.'
+    const sources = streamedSources(text, partsOfTurn(messages, streamingText.id))
+    const segments = citationSegments(text, sources, { streaming: true })
+
+    assert.deepEqual(
+      segments.flatMap((segment) =>
+        segment.kind === 'chip' ? segment.sources.map((source) => source.sentence) : [],
+      ),
+      [2, 9, 2],
+    )
+    assert.equal(
+      segments.every((segment) => segment.kind !== 'text' || !segment.text.includes('[')),
+      true,
+    )
+  })
+
+  it('resolves the web markers the same way while the text streams', () => {
+    const webOutput = {
+      text: 'Answer: the RTRW is reviewed every five years.',
+      sources: [
+        {
+          ref: 1,
+          title: 'UU 26/2007',
+          url: 'https://bappeda.example.go.id/uu-26-2007.pdf',
+          snippet: 'Pasal 27',
+        },
+        {
+          ref: 2,
+          title: 'JDIH',
+          url: 'https://jdih.example.go.id/uu26-2007.pdf',
+          snippet: 'Pasal 27',
+        },
+        {
+          ref: 3,
+          title: 'Slides',
+          url: 'https://www.example.net/slides/uu-26-2007',
+          snippet: 'Pasal 27',
+        },
+      ],
+    }
+    const webMessage: UIMessage = {
+      id: 'm-web-tools',
+      role: 'assistant',
+      parts: [
+        {
+          id: 'p-web-1',
+          type: 'tool',
+          toolName: 'webSearch',
+          toolCallId: 'tool_1',
+          state: 'output-available',
+          input: { query: 'UU 26/2007 RTRW review' },
+          output: webOutput,
+        },
+      ],
+    }
+    const streamingText: UIMessage = {
+      id: 'm-web-text',
+      role: 'assistant',
+      parts: [
+        {
+          id: 'p-web-text',
+          type: 'text',
+          text: 'The RTRW is reviewed every five years [w1][w2][w3].',
+        },
+      ],
+    }
+    const messages = [webMessage, streamingText]
+    const text = 'The RTRW is reviewed every five years [w1][w2][w3].'
+    const segments = citationSegments(
+      text,
+      streamedSources(text, partsOfTurn(messages, streamingText.id)),
+      {
+        streaming: true,
+      },
+    )
+
+    assert.equal(segments.filter((segment) => segment.kind === 'web').length, 3)
+    assert.equal(
+      segments.every((segment) => segment.kind !== 'text' || !segment.text.includes('[')),
+      true,
+    )
+  })
+
+  it('hides complete markers while streaming when no source has resolved yet', () => {
+    assert.deepEqual(citationSegments('KDB diatur [2.2][2.9].', [], { streaming: true }), [
+      { kind: 'text', text: 'KDB diatur .' },
+    ])
+  })
+
+  it('takes the parts of the current turn only, not of an earlier one', () => {
+    const earlierToolMessage: UIMessage = {
+      id: 'm-old-tools',
+      role: 'assistant',
+      parts: [
+        {
+          id: 'p-old',
+          type: 'tool',
+          toolName: 'searchLibrary',
+          toolCallId: 'tool_old',
+          state: 'output-available',
+          input: {},
+          output: [],
+        },
+      ],
+    }
+    const question: UIMessage = {
+      id: 'u-2',
+      role: 'user',
+      parts: [{ id: 'p-q', type: 'text', text: 'Next?' }],
+    }
+    const reply: UIMessage = {
+      id: 'm-reply',
+      role: 'assistant',
+      parts: [{ id: 'p-r', type: 'text', text: 'Reply [2.2].' }],
+    }
+    const ids = partsOfTurn([earlierToolMessage, question, toolMessage, reply], 'm-reply').map(
+      (part) => part.id,
+    )
+
+    assert.deepEqual(ids, ['p-reason', 'p-search-1', 'p-r'])
   })
 })
