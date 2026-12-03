@@ -93,7 +93,12 @@ export function citationSegments(
   const visible = options.streaming ? text.replace(HALF_TYPED_MARKER, '') : text
 
   if (!sources.some(hasRef)) {
-    return [{ kind: 'text', text: visible }]
+    return [
+      {
+        kind: 'text',
+        text: options.streaming ? visible.replace(CITATION_MARKER_PATTERN, '') : visible,
+      },
+    ]
   }
 
   const segments: CitationSegment[] = []
@@ -156,6 +161,26 @@ function retrievedWebSources(output: unknown): WebChatSource[] {
   const raw = Array.isArray(output.sources) ? output.sources : []
 
   return raw.flatMap((entry) => parseWebChatSource(entry) ?? [])
+}
+
+/**
+ * The parts of the turn up to and including a message. A turn can span several assistant messages,
+ * and the search results its markers cite can sit on an earlier one than the text.
+ */
+export function partsOfTurn(messages: readonly UIMessage[], messageId: string): UIMessage['parts'] {
+  const index = messages.findIndex((message) => message.id === messageId)
+
+  if (index === -1) {
+    return []
+  }
+
+  let start = index
+
+  while (start > 0 && messages[start - 1].role !== 'user') {
+    start -= 1
+  }
+
+  return messages.slice(start, index + 1).flatMap((message) => message.parts)
 }
 
 /**

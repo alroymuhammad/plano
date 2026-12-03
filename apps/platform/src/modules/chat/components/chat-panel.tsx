@@ -17,6 +17,7 @@ import {
   citationMarkdown,
   citationSegments,
   needsSourcesCard,
+  partsOfTurn,
   readableText,
   streamedSources,
   webCitationChipIndex,
@@ -196,10 +197,12 @@ function AssistantMessageActions({
 function ChatMessage({
   message,
   streaming,
+  turnParts,
   onAddToDocument,
 }: {
   message: UIMessage
   streaming: boolean
+  turnParts: UIMessage['parts']
   onAddToDocument?: (content: string) => void
 }) {
   if (message.role === 'user') {
@@ -221,7 +224,7 @@ function ChatMessage({
     return null
   }
 
-  const citable = sources.length > 0 ? sources : streamedSources(text, message.parts)
+  const citable = sources.length > 0 ? sources : streamedSources(text, turnParts)
   const segments = citationSegments(text, citable, { streaming })
   const readable = readableText(
     text,
@@ -441,6 +444,7 @@ export function ChatPanel({
                     <ChatMessage
                       message={message}
                       streaming={busy && message.id === lastId}
+                      turnParts={partsOfTurn(chat.messages, message.id)}
                       onAddToDocument={documentSlice.active?.appendContent}
                     />
                   )}
