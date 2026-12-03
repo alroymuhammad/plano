@@ -168,6 +168,24 @@ describe('library-chat deterministic metrics', () => {
       assert.equal(outcome.outcome, 'fail')
     })
 
+    it('passes an abstention that copies the unquoted title example from the instruction', async () => {
+      const testCase = makeCase({ category: 'abstention', shouldSearch: true })
+      const output = makeRun({
+        answer:
+          'Library belum memuat dokumen itu. Apakah Anda mencari dokumen tertentu? Coba kata kunci seperti Perda Kota Surabaya No. 8 Tahun 2018 tentang RDTR.',
+        searchCalls: [{ query: 'RDTR Surabaya', passages: [makePassage()] }],
+      })
+
+      const outcome = await quoteVerbatim.evaluate({
+        suiteName: 'library-chat',
+        case: testCase,
+        output,
+        signal,
+      })
+
+      assert.equal(outcome.outcome, 'pass')
+    })
+
     it('passes when there are no quoted spans (e.g. off-topic redirect)', async () => {
       const testCase = makeCase({ category: 'off-topic', shouldSearch: false })
       const output = makeRun({

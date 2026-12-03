@@ -24,6 +24,35 @@ describe('splitSentences', () => {
     )
   })
 
+  it('splits after a closing quote or bracket that follows the terminator', () => {
+    assert.deepEqual(splitSentences('Pasal 1 berbunyi "KDB maksimal 60%." Pasal 2 mengatur KLB.'), [
+      'Pasal 1 berbunyi "KDB maksimal 60%."',
+      'Pasal 2 mengatur KLB.',
+    ])
+    assert.deepEqual(splitSentences('Ketentuan berlaku (lihat ayat (3)). Pasal 2 mengatur KLB.'), [
+      'Ketentuan berlaku (lihat ayat (3)).',
+      'Pasal 2 mengatur KLB.',
+    ])
+  })
+
+  it('keeps Indonesian administrative abbreviations with dots intact', () => {
+    assert.deepEqual(
+      splitSentences(
+        'Berlaku Pasal 1 s.d. Pasal 5 di Kec. Gubeng, Kel. Airlangga, Prov. Jawa Timur.',
+      ),
+      ['Berlaku Pasal 1 s.d. Pasal 5 di Kec. Gubeng, Kel. Airlangga, Prov. Jawa Timur.'],
+    )
+    assert.deepEqual(splitSentences('Dibuat oleh Budi Santoso, S.H. Pasal 2 mengatur KLB.'), [
+      'Dibuat oleh Budi Santoso, S.H. Pasal 2 mengatur KLB.',
+    ])
+  })
+
+  it('keeps a name ending in S.H. attached to a lowercase continuation', () => {
+    assert.deepEqual(splitSentences('Disusun oleh Budi Santoso, S.H. dan tim perencana.'), [
+      'Disusun oleh Budi Santoso, S.H. dan tim perencana.',
+    ])
+  })
+
   it('splits each line on its own, so headings and list items stay separate', () => {
     assert.deepEqual(splitSentences('Pasal 2\nIsi pasal dua'), ['Pasal 2', 'Isi pasal dua'])
     assert.deepEqual(splitSentences('1. Ketentuan umum\n2. Lainnya'), [

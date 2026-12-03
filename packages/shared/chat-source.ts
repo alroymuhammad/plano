@@ -179,8 +179,8 @@ export function parseLibraryPassageSource(entry: unknown): RetrievedLibrarySourc
   return { ...source, sentences }
 }
 
-const MARKER_ITEM = String.raw`w?\d+(?:\.\d+(?:[-–]\d+(?:\.\d+)?)?)?`
-const RANGE_SEPARATOR = /[-–]/
+const MARKER_ITEM = String.raw`w?\d+(?:\.\d+(?:[-–—]\d+(?:\.\d+)?)?)?`
+const RANGE_SEPARATOR = /[-–—]/
 const WEB_MARKER_PATTERN = /^w(\d+)$/
 
 /**

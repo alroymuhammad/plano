@@ -20,4 +20,9 @@ describe('BASE_INSTRUCTION', () => {
     assert.match(BASE_INSTRUCTION, /2–4 (search )?keywords or (likely )?(document )?titles/i)
     assert.match(BASE_INSTRUCTION, /never (say|promise|claim)[^.]*(find|import)/i)
   })
+
+  it('suggests titles without double quotes, so an abstention copy does not fail quote-verbatim', () => {
+    assert.doesNotMatch(BASE_INSTRUCTION, /"Perda Kota/)
+    assert.match(BASE_INSTRUCTION, /such as Perda Kota Surabaya No\. 8 Tahun 2018 tentang RDTR\)/)
+  })
 })
