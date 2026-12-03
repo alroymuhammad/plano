@@ -238,12 +238,12 @@ describe('toDocx type scale', () => {
     return size ? Number(size[1]) : null
   }
 
-  it('sets Title, Heading 2 and Normal to 30, 20 and 16 px, in points', async () => {
+  it('sets Title, Heading 2 and Normal to 40, 22 and 16 px, in points', async () => {
     const parts = zipParts(await Packer.toBuffer(toDocx('Zoning memo', '## Scope\n\nBody.')))
     const styles = parts.get('word/styles.xml') ?? ''
 
-    assert.equal(sizeOf(styles, 'Title'), 45)
-    assert.equal(sizeOf(styles, 'Heading2'), 30)
+    assert.equal(sizeOf(styles, 'Title'), 60)
+    assert.equal(sizeOf(styles, 'Heading2'), 33)
     assert.equal(/<w:docDefaults>[\s\S]*?<w:sz w:val="(\d+)"/.exec(styles)?.[1], '24')
   })
 })

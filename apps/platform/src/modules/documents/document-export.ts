@@ -182,7 +182,7 @@ export function toDocx(title: string, markdown: string): Document {
   return new Document({
     title: title.trim() || undefined,
     styles: {
-      /* The editor's type scale in points (1px = 0.75pt): Normal 16px, Subheading 20px, Title 30px. */
+      /* The editor's type scale in points (1px = 0.75pt): Normal 16px, Subheading 22px, Title 40px. */
       default: {
         document: {
           run: { size: 24 },
@@ -196,7 +196,7 @@ export function toDocx(title: string, markdown: string): Document {
           basedOn: 'Normal',
           next: 'Normal',
           quickFormat: true,
-          run: { size: 45, bold: true },
+          run: { size: 60, bold: true },
           paragraph: { spacing: { after: 480, line: 288 } },
         },
         {
@@ -205,7 +205,7 @@ export function toDocx(title: string, markdown: string): Document {
           basedOn: 'Normal',
           next: 'Normal',
           quickFormat: true,
-          run: { size: 30, bold: true },
+          run: { size: 33, bold: true },
           paragraph: { spacing: { before: 480, after: 120, line: 324 } },
         },
       ],

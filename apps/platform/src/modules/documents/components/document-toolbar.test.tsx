@@ -37,17 +37,16 @@ function renderWorkspace(content: string) {
 
 const MARK_AND_LIST_NAMES = ['Bold', 'Italic', 'Bulleted list', 'Numbered list']
 
-/** The style picker trigger names the current block, so it is found by either style. */
-function stylePicker() {
-  return screen.getByRole('button', { name: /^(Normal text|Subheading)$/ })
+/** The Subheading toggle is pressed while the line is a Subheading. */
+function headingToggle() {
+  return screen.getByRole('button', { name: 'Subheading' })
 }
 
 function controls() {
-  return [stylePicker(), ...MARK_AND_LIST_NAMES.map((name) => screen.getByRole('button', { name }))]
-}
-
-function openStylePicker() {
-  fireEvent.pointerDown(stylePicker(), { button: 0, ctrlKey: false })
+  return [
+    headingToggle(),
+    ...MARK_AND_LIST_NAMES.map((name) => screen.getByRole('button', { name })),
+  ]
 }
 
 describe('DocumentFormatToolbar without an editor', () => {
@@ -58,58 +57,49 @@ describe('DocumentFormatToolbar without an editor', () => {
 
     assert.ok(screen.getByRole('toolbar', { name: 'Document formatting' }))
     for (const control of controls()) {
-      assert.equal(control.hasAttribute('disabled'), true, control.textContent)
+      assert.equal(control.hasAttribute('disabled'), true, control.textContent ?? '')
     }
   })
 })
 
-describe('DocumentFormatToolbar style picker', () => {
+describe('DocumentFormatToolbar Subheading toggle', () => {
   afterEach(cleanup)
 
-  it('names the current block, and shows Subheading and Normal text in their own sizes', () => {
+  it('is not pressed on a Normal text line', () => {
     renderWorkspace('Body text.')
 
-    assert.equal(stylePicker().textContent, 'Normal text')
-
-    openStylePicker()
-
-    assert.ok(
-      screen.getByRole('menuitemradio', { name: 'Subheading' }).className.includes('text-[20px]'),
-    )
-    assert.ok(
-      screen.getByRole('menuitemradio', { name: 'Normal text' }).className.includes('text-[16px]'),
-    )
+    assert.equal(headingToggle().getAttribute('aria-pressed'), 'false')
   })
 
-  it('switches the line to Subheading from the menu, and the trigger follows', async () => {
+  it('is pressed on a Subheading line', () => {
+    renderWorkspace('## Scope')
+
+    assert.equal(headingToggle().getAttribute('aria-pressed'), 'true')
+  })
+
+  it('turns the line into a Subheading and shows it pressed', async () => {
     const { content } = renderWorkspace('Body text.')
 
-    openStylePicker()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Subheading' }))
+    fireEvent.click(headingToggle())
 
-    await waitFor(() => assert.equal(stylePicker().textContent, 'Subheading'))
+    await waitFor(() => assert.equal(headingToggle().getAttribute('aria-pressed'), 'true'))
     assert.equal(content.querySelector('h2')?.textContent, 'Body text.')
   })
 
-  it('switches back to Normal text from the menu', async () => {
+  it('turns a Subheading back into Normal text when pressed again', async () => {
     const { content } = renderWorkspace('## Scope')
 
-    assert.equal(stylePicker().textContent, 'Subheading')
+    fireEvent.click(headingToggle())
 
-    openStylePicker()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Normal text' }))
-
-    await waitFor(() => assert.equal(stylePicker().textContent, 'Normal text'))
+    await waitFor(() => assert.equal(headingToggle().getAttribute('aria-pressed'), 'false'))
     assert.equal(content.querySelector('h2'), null)
   })
 
-  it('returns focus to the editor after picking a style, not to the picker', async () => {
+  it('keeps the editor focused after the toggle is pressed', async () => {
     const { content } = renderWorkspace('Body text.')
 
-    openStylePicker()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Subheading' }))
+    fireEvent.click(headingToggle())
 
-    await waitFor(() => assert.equal(stylePicker().textContent, 'Subheading'))
     await waitFor(() => assert.equal(document.activeElement, content))
   })
 })

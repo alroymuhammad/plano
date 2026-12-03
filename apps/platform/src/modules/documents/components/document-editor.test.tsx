@@ -2,7 +2,7 @@ import '../../../lib/test-dom'
 import assert from 'node:assert/strict'
 import { afterEach, describe, it, mock } from 'node:test'
 import type { Editor } from '@tiptap/react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DocumentEditor } from './document-editor'
 
 type Props = {
@@ -158,7 +158,7 @@ describe('DocumentEditor text display', () => {
     renderEditor({ content: 'Body text.' })
 
     assert.ok(editorClasses().includes('print:text-black'))
-    assert.ok(editorClasses().includes('[&_h2]:mb-2'))
+    assert.ok(editorClasses().includes('[&_h2]:mb-3'))
   })
 
   it('shows a single newline from a plain-text document on its own line', () => {
@@ -174,21 +174,24 @@ describe('DocumentEditor text display', () => {
 describe('DocumentEditor page', () => {
   afterEach(cleanup)
 
-  function renderPage(onTitleFocusChange = mock.fn<(focused: boolean) => void>()) {
+  function renderPage(
+    onTitleFocusChange = mock.fn<(focused: boolean) => void>(),
+    onTitleCommit = mock.fn(() => {}),
+  ) {
     render(
       <DocumentEditor
         title="Zoning memo"
         content="## Scope\n\nBody text."
         hint="Changes save automatically"
         onTitleChange={() => {}}
-        onTitleCommit={() => {}}
+        onTitleCommit={onTitleCommit}
         onTitleFocusChange={onTitleFocusChange}
         onContentChange={() => {}}
         onEditor={() => {}}
       />,
     )
 
-    return { onTitleFocusChange }
+    return { onTitleFocusChange, onTitleCommit }
   }
 
   it('shows only the page: the title and the content, with no toolbar, export, or kicker', () => {
@@ -218,8 +221,32 @@ describe('DocumentEditor page', () => {
     const titleClasses = screen.getByRole('textbox', { name: 'Document title' }).className
     const contentClasses = screen.getByLabelText('Document content').className.split(/\s+/)
 
-    assert.ok(titleClasses.includes('text-[30px]'))
+    assert.ok(titleClasses.includes('text-[40px]'))
     assert.ok(contentClasses.includes('text-[16px]'))
-    assert.ok(contentClasses.includes('[&_h2]:text-[20px]'))
+    assert.ok(contentClasses.includes('[&_h2]:text-[22px]'))
+  })
+
+  it('keeps the title a textarea at 40px, with no Input size override that would shrink it', () => {
+    renderPage()
+
+    const title = screen.getByRole('textbox', { name: 'Document title' })
+    const classes = title.className.split(/\s+/)
+
+    assert.equal(title.tagName, 'TEXTAREA')
+    assert.ok(classes.includes('text-[40px]'))
+    assert.ok(!classes.includes('text-sm'))
+    assert.ok(!classes.includes('md:text-sm'))
+  })
+
+  it('commits the title on Enter without inserting a newline, and moves focus to the content', async () => {
+    const { onTitleCommit } = renderPage()
+    const title = screen.getByRole('textbox', { name: 'Document title' })
+    const content = screen.getByLabelText('Document content')
+
+    title.focus()
+
+    assert.equal(fireEvent.keyDown(title, { key: 'Enter' }), false)
+    assert.ok(onTitleCommit.mock.callCount() >= 1)
+    await waitFor(() => assert.equal(document.activeElement === content, true))
   })
 })
