@@ -1,10 +1,16 @@
+import type { UIMessage } from '@plano/ui/chat'
 import {
   CITATION_MARKER_PATTERN,
+  citedLibrarySources,
+  citedWebSources,
   citationMarkers,
+  parseLibraryPassageSource,
+  parseWebChatSource,
   subheadingMarkdown,
   webCitationRefs,
   type ChatSource,
   type LibraryChatSource,
+  type RetrievedLibrarySource,
   type WebChatSource,
 } from '@plano/shared'
 
@@ -14,6 +20,8 @@ export type CitationSegment =
   | { kind: 'web'; source: WebChatSource }
 
 const HALF_TYPED_MARKER = /\[[\dw.,\s]*$/
+const LIBRARY_SEARCH_TOOL = 'searchLibrary'
+const WEB_SEARCH_TOOL = 'webSearch'
 const CHIP_HREF = /^#citation-(\d+)$/
 const WEB_CHIP_HREF = /^#web-citation-(\d+)$/
 const PASAL = /Pasal\s+(\d+[A-Za-z]?)/g
@@ -82,11 +90,12 @@ export function citationSegments(
   const library = sources.filter((source): source is LibraryChatSource => source.kind === 'library')
   const web = sources.filter(isWebSource)
 
+  const visible = options.streaming ? text.replace(HALF_TYPED_MARKER, '') : text
+
   if (!sources.some(hasRef)) {
-    return [{ kind: 'text', text }]
+    return [{ kind: 'text', text: visible }]
   }
 
-  const visible = options.streaming ? text.replace(HALF_TYPED_MARKER, '') : text
   const segments: CitationSegment[] = []
   let cursor = 0
   let previousEnd = -1
@@ -121,6 +130,43 @@ export function citationSegments(
   addText(segments, visible.slice(cursor))
 
   return segments
+}
+
+function toolOutputs(parts: UIMessage['parts'], toolName: string): unknown[] {
+  return parts.flatMap((part) =>
+    part.type === 'tool' && part.toolName === toolName && part.state === 'output-available'
+      ? [part.output]
+      : [],
+  )
+}
+
+function retrievedPassages(output: unknown): RetrievedLibrarySource[] {
+  if (!Array.isArray(output)) {
+    return []
+  }
+
+  return output.flatMap((entry) => parseLibraryPassageSource(entry) ?? [])
+}
+
+function retrievedWebSources(output: unknown): WebChatSource[] {
+  if (typeof output !== 'object' || output === null || !('sources' in output)) {
+    return []
+  }
+
+  const raw = Array.isArray(output.sources) ? output.sources : []
+
+  return raw.flatMap((entry) => parseWebChatSource(entry) ?? [])
+}
+
+/**
+ * Sources for a message whose sources part has not arrived yet (it is sent when the turn ends).
+ * Search tool results stream as tool parts before that, so the cited sources resolve from them.
+ */
+export function streamedSources(text: string, parts: UIMessage['parts']): ChatSource[] {
+  const passages = toolOutputs(parts, LIBRARY_SEARCH_TOOL).flatMap(retrievedPassages)
+  const web = toolOutputs(parts, WEB_SEARCH_TOOL).flatMap(retrievedWebSources)
+
+  return [...citedLibrarySources(text, passages), ...citedWebSources(text, web)]
 }
 
 export function citationHref(index: number) {

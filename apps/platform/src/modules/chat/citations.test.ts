@@ -8,6 +8,7 @@ import {
   citationSegments,
   needsSourcesCard,
   readableText,
+  streamedSources,
   webCitationChipIndex,
 } from './citations'
 
@@ -136,6 +137,77 @@ describe('citationSegments', () => {
     assert.deepEqual(citationSegments('Old claim [1].', [legacy], { streaming: false }), [
       { kind: 'text', text: 'Old claim [1].' },
     ])
+  })
+})
+
+describe('citationSegments while streaming', () => {
+  it('holds back a lone bracket when the message has no source yet', () => {
+    assert.deepEqual(citationSegments('Open [', [], { streaming: true }), [
+      { kind: 'text', text: 'Open ' },
+    ])
+  })
+
+  it('holds back a half-typed marker even when no cited source has a ref yet', () => {
+    assert.deepEqual(citationSegments('Open [1.', [], { streaming: true }), [
+      { kind: 'text', text: 'Open ' },
+    ])
+  })
+})
+
+describe('streamedSources', () => {
+  const passage = {
+    id: 'part-1',
+    type: 'tool',
+    toolName: 'searchLibrary',
+    toolCallId: 'call-1',
+    state: 'output-available',
+    input: {},
+    output: [
+      {
+        document: { id: 'doc-rdtr', title: 'Perda Kota Surabaya Nomor 8 Tahun 2018 tentang RDTR' },
+        pageStart: 42,
+        pageEnd: 42,
+        heading: 'BAB IV › Pasal 12',
+        sentences: [
+          { index: 2, text: 'Bangunan wajib mengikuti garis sempadan.' },
+          { index: 3, text: 'KDB paling tinggi 60 persen dari luas persil.' },
+        ],
+        ref: 2,
+      },
+    ],
+  } as const
+
+  it('resolves the cited sentence from a search result that is still streaming', () => {
+    const text = 'KDB is 60 percent [2.3].'
+    const sources = streamedSources(text, [passage])
+    const cited: LibraryChatSource = {
+      kind: 'library',
+      documentId: 'doc-rdtr',
+      documentTitle: 'Perda Kota Surabaya Nomor 8 Tahun 2018 tentang RDTR',
+      pageStart: 42,
+      pageEnd: 42,
+      heading: 'BAB IV › Pasal 12',
+      quote: 'KDB paling tinggi 60 persen dari luas persil.',
+      ref: 2,
+      sentence: 3,
+    }
+
+    assert.deepEqual(citationSegments(text, sources, { streaming: true }), [
+      { kind: 'text', text: 'KDB is 60 percent ' },
+      { kind: 'chip', sources: [cited] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+
+  it('returns nothing for a marker that no retrieved source matches', () => {
+    assert.deepEqual(streamedSources('Claim [5.1].', [passage]), [])
+  })
+
+  it('returns nothing when no search tool has finished', () => {
+    assert.deepEqual(
+      streamedSources('Claim [2.3].', [{ type: 'text', id: 't', text: 'Claim [2.3].' }]),
+      [],
+    )
   })
 })
 
