@@ -90,6 +90,14 @@ export const Route = createFileRoute('/_authenticated')({
   component: AuthenticatedLayout,
 })
 
+function matchesMinWidth(minWidth: number): boolean {
+  if (typeof window.matchMedia !== 'function') {
+    return true
+  }
+
+  return window.matchMedia(`(min-width: ${minWidth}px)`).matches
+}
+
 function getEmailInitial(email: string): string {
   const trimmed = email.trim()
 
@@ -112,8 +120,8 @@ function AuthenticatedLayout() {
   const auth = useAuth()
   const signOut = useSignOut()
   const navigate = useNavigate()
-  const [leftOpen, setLeftOpen] = useState(true)
-  const [rightOpen, setRightOpen] = useState(true)
+  const [leftOpen, setLeftOpen] = useState(() => matchesMinWidth(1024))
+  const [rightOpen, setRightOpen] = useState(() => matchesMinWidth(1280))
   const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -324,7 +332,7 @@ function AuthenticatedLayout() {
         </div>
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col bg-white">
+      <main className="@container/main flex min-w-0 flex-1 flex-col bg-white">
         <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E6EDF4] px-4 print:hidden">
           <div className="flex min-w-0 items-center gap-2">
             {!leftOpen && (

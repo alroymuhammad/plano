@@ -209,7 +209,7 @@ export function DocumentsPanel({
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex w-64 flex-col gap-0.5 px-3 pb-3">
+        <div className="flex w-full flex-col gap-0.5 px-3 pb-3">
           {status === 'loading' && documents.length === 0 && (
             <div className="flex justify-center py-6 text-[#5E7287]">
               <Spinner className="size-4" />
@@ -247,7 +247,7 @@ export function DocumentsPanel({
                         variant="ghost"
                         size="icon-xs"
                         aria-label={`Actions for ${document.title}`}
-                        className={`absolute top-1/2 right-1.5 -translate-y-1/2 text-[#5E7287] group-hover:opacity-100 hover:bg-[#CFDCEA] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#CFDCEA] data-[state=open]:opacity-100 ${
+                        className={`absolute top-1/2 right-1.5 -translate-y-1/2 text-[#5E7287] group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#CFDCEA] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#CFDCEA] data-[state=open]:opacity-100 ${
                           active ? 'opacity-100' : 'opacity-0'
                         }`}
                       >

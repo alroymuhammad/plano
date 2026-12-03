@@ -203,7 +203,7 @@ export function LibraryDocumentRow({
               variant="ghost"
               size="icon-xs"
               aria-label={`Actions for ${document.title}`}
-              className="absolute top-1.5 right-1.5 text-[#5E7287] opacity-0 group-hover:opacity-100 hover:bg-[#CFDCEA] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#CFDCEA] data-[state=open]:opacity-100"
+              className="absolute top-1.5 right-1.5 text-[#5E7287] opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#CFDCEA] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#CFDCEA] data-[state=open]:opacity-100"
             >
               <MoreHorizontal className="size-4" />
             </Button>

@@ -551,7 +551,7 @@ export function FindDocumentsPanel({
       )}
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="w-64 px-3 pb-3">
+        <div className="w-full px-3 pb-3">
           <FindDocumentsBody findDocuments={findDocuments} onSearch={runSearch} />
         </div>
       </ScrollArea>

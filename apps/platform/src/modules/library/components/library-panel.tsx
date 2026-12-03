@@ -204,7 +204,7 @@ export function LibraryPanel({
           ref={listRef}
           tabIndex={-1}
           aria-label="Library Documents"
-          className="flex w-64 flex-col gap-0.5 px-3 pb-3 outline-none"
+          className="flex w-full flex-col gap-0.5 px-3 pb-3 outline-none"
         >
           {status === 'loading' && (
             <div className="flex justify-center py-6 text-[#5E7287]">
