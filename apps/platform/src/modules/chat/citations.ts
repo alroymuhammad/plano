@@ -274,39 +274,75 @@ export function citationLabel(source: LibraryChatSource) {
 }
 
 const AYAT_SUFFIX = /\((\d+)\)$/
-const MARKER_RUN = new RegExp(`([ \\t]*)((?:${CITATION_MARKER_PATTERN.source})+)`, 'g')
+const MARKER_SEPARATOR = String.raw`[ \t]*[-–—,]?[ \t]*`
+const MARKER_CHAIN = new RegExp(
+  `([ \\t]*)((?:${CITATION_MARKER_PATTERN.source})(?:${MARKER_SEPARATOR}(?:${CITATION_MARKER_PATTERN.source}))*)`,
+  'g',
+)
+
+function readablePasal(source: LibraryChatSource) {
+  const pasal = pasalAyatOf(source)
+
+  return pasal ? pasal.replace(AYAT_SUFFIX, ' ayat ($1)') : null
+}
 
 function readableLibraryCitation(source: LibraryChatSource) {
-  const pasal = pasalAyatOf(source)
-  const readablePasal = pasal ? pasal.replace(AYAT_SUFFIX, ' ayat ($1)') : null
   const type = documentTypeOf(source.documentTitle) ?? shortenTitle(source.documentTitle)
 
-  return [type, readablePasal, formatPageSpan(source.pageStart, source.pageEnd)]
+  return [type, readablePasal(source), formatPageSpan(source.pageStart, source.pageEnd)]
     .filter((part): part is string => part !== null)
     .join(', ')
 }
 
-function readableRun(
-  run: string,
+/** Sentences of one source and Pasal (ayat included) share one parenthetical, with the combined page span. */
+function mergedLibraryCitations(sources: LibraryChatSource[]): string[] {
+  const groups = new Map<string, LibraryChatSource>()
+
+  for (const source of sources) {
+    const pasal = readablePasal(source)
+    const key = pasal
+      ? `${source.documentId}|${pasal}`
+      : `${source.documentId}|${source.ref}|${source.sentence}`
+    const group = groups.get(key)
+
+    if (!group) {
+      groups.set(key, source)
+      continue
+    }
+
+    groups.set(key, {
+      ...group,
+      pageStart: Math.min(group.pageStart, source.pageStart),
+      pageEnd: Math.max(group.pageEnd, source.pageEnd),
+    })
+  }
+
+  return [...groups.values()].map(readableLibraryCitation)
+}
+
+function readableChain(
+  chain: string,
   librarySources: LibraryChatSource[],
   webSources: WebChatSource[],
 ): string[] {
-  const library = citationMarkers(run).flatMap((marker) => {
+  const library = citationMarkers(chain).flatMap((marker) => {
     const source = librarySources.find(
       (candidate) => candidate.ref === marker.ref && candidate.sentence === marker.sentence,
     )
 
     return source ? [source] : []
   })
-  const web = webCitationRefs(run).flatMap((ref) => {
+  const web = webCitationRefs(chain).flatMap((ref) => {
     const source = webSources.find((candidate) => candidate.ref === ref)
 
     return source ? [source] : []
   })
 
   return [
-    ...new Set(library.map(readableLibraryCitation)),
-    ...new Set(web.map((source) => hostnameOf(source.url))),
+    ...new Set([
+      ...mergedLibraryCitations(library),
+      ...web.map((source) => hostnameOf(source.url)),
+    ]),
   ]
 }
 
@@ -316,8 +352,8 @@ export function readableText(
   librarySources: LibraryChatSource[],
   webSources: WebChatSource[],
 ): string {
-  const cited = text.replace(MARKER_RUN, (_match, space: string, run: string) => {
-    const parts = readableRun(run, librarySources, webSources)
+  const cited = text.replace(MARKER_CHAIN, (_match, space: string, chain: string) => {
+    const parts = readableChain(chain, librarySources, webSources)
 
     return parts.length > 0 ? `${space}(${parts.join('; ')})` : ''
   })

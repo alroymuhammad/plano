@@ -329,6 +329,61 @@ describe('readableText', () => {
     )
   })
 
+  it('collapses identical citations written one after another', () => {
+    assert.equal(
+      readableText('Claim [2.3]–[2.3].', [library()], []),
+      'Claim (RDTR, Ps. 12 ayat (3), p. 42).',
+    )
+    assert.equal(readableText('Web [w1] [w1].', [], [web]), 'Web (example.go.id).')
+  })
+
+  it('merges sentences of one source and Pasal into one parenthetical with the page span', () => {
+    const sentenceThree = library({
+      heading: 'Pasal 12',
+      quote: 'KDB paling tinggi 60 persen.',
+      pageStart: 42,
+      pageEnd: 42,
+      sentence: 3,
+    })
+    const sentenceFour = library({
+      heading: 'Pasal 12',
+      quote: 'Sempadan tiga meter.',
+      pageStart: 43,
+      pageEnd: 43,
+      sentence: 4,
+      ref: 2,
+    })
+
+    assert.equal(
+      readableText('Claim [2.3][2.4].', [sentenceThree, sentenceFour], []),
+      'Claim (RDTR, Ps. 12, pp. 42–43).',
+    )
+  })
+
+  it('keeps separate parentheticals for different Pasal of one source', () => {
+    const first = library({
+      heading: 'Pasal 12',
+      quote: 'Satu.',
+      pageStart: 42,
+      pageEnd: 42,
+      ref: 2,
+      sentence: undefined,
+    })
+    const second = library({
+      heading: 'Pasal 13',
+      quote: 'Dua.',
+      pageStart: 44,
+      pageEnd: 44,
+      ref: 3,
+      sentence: undefined,
+    })
+
+    assert.equal(
+      readableText('Claim [2][3].', [first, second], []),
+      'Claim (RDTR, Ps. 12, p. 42; RDTR, Ps. 13, p. 44).',
+    )
+  })
+
   it('leaves no citation marker in the output', () => {
     const output = readableText('A [1][2.3] B [w1] C [1, 2.3] D [9.9]', [first, second], [web])
 
