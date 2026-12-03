@@ -19,7 +19,14 @@ export type CitationSegment =
   | { kind: 'chip'; sources: LibraryChatSource[] }
   | { kind: 'web'; source: WebChatSource }
 
-const HALF_TYPED_MARKER = /\[[\dw.,\s–-]*$/
+const HALF_TYPED_MARKER = /\[[\dw.,\s–—-]*$/
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/
+const CODE_SPAN = /(`+)[\s\S]*?[^`]\1(?!`)/g
+const MARKDOWN_LINK = /\[[^\]\n]*\]\([^)\n]*\)/g
+const CITATION_LINK = /\[cite\]\(#(?:web-)?citation-\d+\)/g
+const LINE_START = /(^|\n)[ \t]*$/
+const TRAILING_BLANKS = /[ \t]+$/
+const LEADING_BLANKS = /^[ \t]*/
 const LIBRARY_SEARCH_TOOL = 'searchLibrary'
 const WEB_SEARCH_TOOL = 'webSearch'
 const CHIP_HREF = /^#citation-(\d+)$/
@@ -82,6 +89,71 @@ function citedWebSourcesOf(bracket: string, web: WebChatSource[]) {
   })
 }
 
+type Range = [start: number, end: number]
+
+function fencedRanges(text: string): Range[] {
+  const ranges: Range[] = []
+  let open: { marker: string; start: number } | null = null
+  let lineStart = 0
+
+  for (const line of text.split('\n')) {
+    const lineEnd = lineStart + line.length
+    const fence = FENCE_LINE.exec(line)
+
+    if (open) {
+      if (
+        fence &&
+        fence[1][0] === open.marker[0] &&
+        fence[1].length >= open.marker.length &&
+        fence[2].trim() === ''
+      ) {
+        ranges.push([open.start, lineEnd])
+        open = null
+      }
+    } else if (fence) {
+      open = { marker: fence[1], start: lineStart }
+    }
+
+    lineStart = lineEnd + 1
+  }
+
+  if (open) {
+    ranges.push([open.start, text.length])
+  }
+
+  return ranges
+}
+
+function spansOf(text: string, pattern: RegExp): Range[] {
+  return [...text.matchAll(pattern)].map((match): Range => {
+    const start = match.index ?? 0
+
+    return [start, start + match[0].length]
+  })
+}
+
+function blanked(text: string, ranges: Range[]) {
+  return ranges.reduce(
+    (result, [start, end]) =>
+      `${result.slice(0, start)}${' '.repeat(end - start)}${result.slice(end)}`,
+    text,
+  )
+}
+
+/** Fenced code, inline code spans and Markdown links: markers inside them are not citations. */
+function protectedRanges(text: string): Range[] {
+  const fenced = fencedRanges(text)
+  const outsideFences = blanked(text, fenced)
+  const code = spansOf(outsideFences, CODE_SPAN)
+  const links = spansOf(blanked(outsideFences, code), MARKDOWN_LINK)
+
+  return [...fenced, ...code, ...links]
+}
+
+function overlaps(ranges: Range[], start: number, end: number) {
+  return ranges.some(([rangeStart, rangeEnd]) => start < rangeEnd && end > rangeStart)
+}
+
 export function citationSegments(
   text: string,
   sources: ChatSource[],
@@ -92,15 +164,11 @@ export function citationSegments(
 
   const visible = options.streaming ? text.replace(HALF_TYPED_MARKER, '') : text
 
-  if (!sources.some(hasRef)) {
-    return [
-      {
-        kind: 'text',
-        text: options.streaming ? visible.replace(CITATION_MARKER_PATTERN, '') : visible,
-      },
-    ]
+  if (!options.streaming && !sources.some(hasRef)) {
+    return [{ kind: 'text', text: visible }]
   }
 
+  const protectedAt = protectedRanges(visible)
   const segments: CitationSegment[] = []
   let cursor = 0
   let previousEnd = -1
@@ -109,10 +177,28 @@ export function citationSegments(
     const start = match.index ?? 0
     const end = start + match[0].length
 
+    if (overlaps(protectedAt, start, end)) {
+      continue
+    }
+
+    const found = citedSources(match[0], library)
+    const webFound = citedWebSourcesOf(match[0], web)
+
+    if (found.length === 0 && webFound.length === 0) {
+      const lineStart = LINE_START.test(visible.slice(0, start))
+      const resume = lineStart
+        ? end + (LEADING_BLANKS.exec(visible.slice(end))?.[0].length ?? 0)
+        : end
+
+      addText(segments, visible.slice(cursor, start).replace(TRAILING_BLANKS, ''))
+      cursor = resume
+      previousEnd = end
+      continue
+    }
+
     addText(segments, visible.slice(cursor, start))
     cursor = end
 
-    const found = citedSources(match[0], library)
     const last = segments.at(-1)
 
     if (start === previousEnd && last?.kind === 'chip') {
@@ -125,7 +211,7 @@ export function citationSegments(
       segments.push({ kind: 'chip', sources: found })
     }
 
-    for (const source of citedWebSourcesOf(match[0], web)) {
+    for (const source of webFound) {
       segments.push({ kind: 'web', source })
     }
 
@@ -277,8 +363,9 @@ export function pasalAyatOf(source: LibraryChatSource) {
     return null
   }
 
-  const ayat =
-    AYAT_IN_HEADING.exec(source.heading)?.[1] ?? AYAT_AT_QUOTE_START.exec(source.quote)?.[1]
+  const quoteAyat =
+    source.sentence === undefined ? undefined : AYAT_AT_QUOTE_START.exec(source.quote)?.[1]
+  const ayat = AYAT_IN_HEADING.exec(source.heading)?.[1] ?? quoteAyat
 
   return ayat ? `Ps. ${pasal}(${ayat})` : `Ps. ${pasal}`
 }
@@ -377,11 +464,53 @@ export function readableText(
   librarySources: LibraryChatSource[],
   webSources: WebChatSource[],
 ): string {
-  const cited = text.replace(MARKER_CHAIN, (_match, space: string, chain: string) => {
-    const parts = readableChain(chain, librarySources, webSources)
+  const protectedAt = protectedRanges(text)
+  let cited = ''
+  let cursor = 0
 
-    return parts.length > 0 ? `${space}(${parts.join('; ')})` : ''
-  })
+  for (const match of text.matchAll(MARKER_CHAIN)) {
+    const start = match.index ?? 0
+    const end = start + match[0].length
+
+    if (overlaps(protectedAt, start, end)) {
+      continue
+    }
+
+    const parts = readableChain(match[2], librarySources, webSources)
+
+    if (parts.length > 0) {
+      cited += `${text.slice(cursor, start)}${match[1]}(${parts.join('; ')})`
+      cursor = end
+      continue
+    }
+
+    const lineStart = LINE_START.test(text.slice(0, start))
+    const resume = lineStart ? end + (LEADING_BLANKS.exec(text.slice(end))?.[0].length ?? 0) : end
+
+    cited += text.slice(cursor, start).replace(TRAILING_BLANKS, '')
+    cursor = resume
+  }
+
+  cited += text.slice(cursor)
 
   return subheadingMarkdown(cited)
+}
+
+/**
+ * The visible part of citation Markdown after a reveal to `length` characters. A reveal that lands
+ * inside a [cite](#…) link runs on to the end of the link, so a chip appears whole, never as raw text.
+ */
+export function citationRevealPrefix(text: string, length: number): string {
+  const requested = Math.min(Math.max(length, 0), text.length)
+
+  for (const link of text.matchAll(CITATION_LINK)) {
+    const start = link.index ?? 0
+    const end = start + link[0].length
+
+    if (start < requested && requested < end) {
+      return text.slice(0, end)
+    }
+  }
+
+  return text.slice(0, requested)
 }

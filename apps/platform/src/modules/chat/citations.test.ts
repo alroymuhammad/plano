@@ -70,7 +70,7 @@ describe('citationSegments', () => {
 
   it('drops a marker whose sentence was not returned, leaving no raw bracket', () => {
     assert.deepEqual(citationSegments('Claim [2.7].', [second], { streaming: false }), [
-      { kind: 'text', text: 'Claim .' },
+      { kind: 'text', text: 'Claim.' },
     ])
   })
 
@@ -86,7 +86,7 @@ describe('citationSegments', () => {
 
   it('drops a web marker that no cited web source matches', () => {
     assert.deepEqual(citationSegments('Claim [w9].', [webSource()], { streaming: false }), [
-      { kind: 'text', text: 'Claim .' },
+      { kind: 'text', text: 'Claim.' },
     ])
   })
 
@@ -173,6 +173,79 @@ describe('citationSegments', () => {
     assert.deepEqual(citationSegments('Old claim [1].', [legacy], { streaming: false }), [
       { kind: 'text', text: 'Old claim [1].' },
     ])
+  })
+})
+
+describe('citationSegments on Markdown code and links', () => {
+  it('leaves a marker inside an inline code span alone and cites the one outside it', () => {
+    assert.deepEqual(citationSegments('Use `[1]` here [1].', [first], { streaming: false }), [
+      { kind: 'text', text: 'Use `[1]` here ' },
+      { kind: 'chip', sources: [first] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+
+  it('leaves a Markdown link with a marker as its label untouched', () => {
+    assert.deepEqual(
+      citationSegments('See [1](https://example.com)', [first], { streaming: false }),
+      [{ kind: 'text', text: 'See [1](https://example.com)' }],
+    )
+  })
+
+  it('leaves markers inside a fenced code block alone', () => {
+    assert.deepEqual(citationSegments('```\n[1]\n```\nClaim [1].', [first], { streaming: false }), [
+      { kind: 'text', text: '```\n[1]\n```\nClaim ' },
+      { kind: 'chip', sources: [first] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+})
+
+describe('an em dash sentence range', () => {
+  const sentenceTwo = library({ ref: 1, sentence: 2, quote: 'Bangunan wajib mengikuti sempadan.' })
+
+  it('renders as a chip for its first sentence', () => {
+    assert.deepEqual(citationSegments('Claim [1.2—3].', [sentenceTwo], { streaming: false }), [
+      { kind: 'text', text: 'Claim ' },
+      { kind: 'chip', sources: [sentenceTwo] },
+      { kind: 'text', text: '.' },
+    ])
+  })
+
+  it('reads as the first sentence in Copy and Add to document, with no raw marker', () => {
+    assert.equal(
+      readableText('Claim [1.2—3].', [sentenceTwo], []),
+      readableText('Claim [1.2].', [sentenceTwo], []),
+    )
+    assert.doesNotMatch(readableText('Claim [1.2—3].', [sentenceTwo], []), /\[1\.2/)
+  })
+
+  it('holds back a half-typed em dash range while streaming', () => {
+    assert.deepEqual(citationSegments('KDB is 60 percent [2.3—6', [second], { streaming: true }), [
+      { kind: 'text', text: 'KDB is 60 percent ' },
+    ])
+  })
+})
+
+describe('an unknown marker next to punctuation', () => {
+  it('leaves no space before the punctuation in chat segments', () => {
+    assert.deepEqual(citationSegments('Claim [9].', [second], { streaming: false }), [
+      { kind: 'text', text: 'Claim.' },
+    ])
+  })
+
+  it('drops a leading unknown marker and the space after it in chat segments', () => {
+    assert.deepEqual(citationSegments('[9] Claim.', [second], { streaming: false }), [
+      { kind: 'text', text: 'Claim.' },
+    ])
+  })
+
+  it('drops a leading unknown marker and the space after it in readableText', () => {
+    assert.equal(readableText('[9] Claim.', [second], []), 'Claim.')
+  })
+
+  it('keeps the space after an unknown marker that is followed by more words', () => {
+    assert.equal(readableText('Claim [9] more.', [second], []), 'Claim more.')
   })
 })
 
@@ -275,6 +348,16 @@ describe('citationMarkdown', () => {
 describe('citationLabel', () => {
   it('uses document type, Pasal with ayat, and page span', () => {
     assert.equal(citationLabel(second), 'RDTR · Ps. 12 · pp. 43–44')
+  })
+
+  it('shows only the Pasal for a whole-Passage citation, even when its quote starts with an ayat', () => {
+    const whole = library({ sentence: undefined, quote: '(1) Ketentuan umum.' })
+
+    assert.equal(citationLabel(whole), 'RDTR · Ps. 12 · p. 42')
+    assert.equal(
+      readableText('Claim [1].', [{ ...whole, ref: 1 }], []),
+      'Claim (RDTR, Ps. 12, p. 42).',
+    )
   })
 
   it('shows one page without a range', () => {
@@ -603,7 +686,7 @@ describe('a turn whose search results sit on an earlier message', () => {
 
   it('hides complete markers while streaming when no source has resolved yet', () => {
     assert.deepEqual(citationSegments('KDB diatur [2.2][2.9].', [], { streaming: true }), [
-      { kind: 'text', text: 'KDB diatur .' },
+      { kind: 'text', text: 'KDB diatur.' },
     ])
   })
 

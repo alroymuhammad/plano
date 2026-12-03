@@ -185,7 +185,7 @@ function HistoryRow({
             size="icon-xs"
             aria-label={`Actions for ${thread.title}`}
             data-thread-actions={thread.id}
-            className={`absolute top-1/2 right-1.5 -translate-y-1/2 text-[#5E7287] group-hover:opacity-100 hover:bg-[#D6E3F0] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#D6E3F0] data-[state=open]:opacity-100 ${
+            className={`absolute top-1/2 right-1.5 -translate-y-1/2 text-[#5E7287] group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#D6E3F0] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#D6E3F0] data-[state=open]:opacity-100 ${
               active ? 'opacity-100' : 'opacity-0'
             }`}
           >
@@ -304,7 +304,7 @@ export function ChatHistoryView({
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex w-80 flex-col gap-0.5 px-3 pb-3">
+        <div className="flex w-full flex-col gap-0.5 px-3 pb-3">
           {loading && !threads && <HistorySkeletons />}
 
           {!loading && Boolean(error) && (

@@ -15,6 +15,7 @@ import { isChatTurnError, sourcesFromMessage } from '../client'
 import {
   citationChipIndex,
   citationMarkdown,
+  citationRevealPrefix,
   citationSegments,
   needsSourcesCard,
   partsOfTurn,
@@ -194,6 +195,51 @@ function AssistantMessageActions({
   )
 }
 
+const REVEAL_MIN_CHARS = 3
+
+/**
+ * Reveals streamed citation Markdown a few characters per frame. The reveal steps over a whole
+ * citation link, and the renderer gets no smoothing of its own, so a chip never shows as raw text.
+ */
+function StreamingCitationMarkdown({
+  markdown,
+  streaming,
+  resetKey,
+  components,
+}: {
+  markdown: string
+  streaming: boolean
+  resetKey: string
+  components: ComponentProps<typeof MessagePrimitive.Markdown>['components']
+}) {
+  const [shown, setShown] = useState(0)
+
+  useEffect(() => {
+    const pending = markdown.length - shown
+
+    if (!streaming || pending <= 0) {
+      return
+    }
+
+    const step = Math.max(REVEAL_MIN_CHARS, Math.ceil(pending / 8))
+    const frame = requestAnimationFrame(() => {
+      setShown(citationRevealPrefix(markdown, shown + step).length)
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [markdown, shown, streaming])
+
+  return (
+    <MessagePrimitive.Markdown
+      className={markdownClassName}
+      components={components}
+      stream={{ isStreaming: streaming, resetKey, flushImmediately: true }}
+    >
+      {streaming ? citationRevealPrefix(markdown, shown) : markdown}
+    </MessagePrimitive.Markdown>
+  )
+}
+
 function ChatMessage({
   message,
   streaming,
@@ -261,13 +307,12 @@ function ChatMessage({
     <MessagePrimitive.Root className="flex flex-col">
       <div className="min-w-0">
         <CitationPopoverGroup>
-          <MessagePrimitive.Markdown
-            className={markdownClassName}
+          <StreamingCitationMarkdown
+            markdown={citationMarkdown(segments)}
+            streaming={streaming}
+            resetKey={message.id}
             components={components}
-            stream={{ isStreaming: streaming, resetKey: message.id }}
-          >
-            {citationMarkdown(segments)}
-          </MessagePrimitive.Markdown>
+          />
         </CitationPopoverGroup>
         {needsSourcesCard(sources) && <ChatSourcesCard sources={sources} />}
         {!streaming && text.trim().length > 0 && (
