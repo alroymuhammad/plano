@@ -34,4 +34,63 @@ describe('LibraryDocumentRow', () => {
     assert.match(actions.className, /(^|\s)group-hover:opacity-100(\s|$)/)
     assert.match(actions.className, /(^|\s)\[@media\(hover:none\)\]:opacity-100(\s|$)/)
   })
+
+  it('clamps long unbreakable titles to two lines and keeps actions and Add to chat constrained', () => {
+    const longTitle =
+      'Peraturan_Wali_Kota_Surabaya_Nomor_89_Tahun_2024_Tentang_RDTR_Unbreakable_Filename_200chars_0123456789012345678901234567890123456789.pdf'
+
+    render(
+      <LibraryDocumentRow
+        document={{ ...document, title: longTitle }}
+        onRename={mock.fn(async () => {})}
+        onRetry={mock.fn(async () => {})}
+        onFinishDelete={mock.fn(async () => {})}
+        onRequestDelete={mock.fn()}
+        onAddToChat={mock.fn()}
+      />,
+    )
+
+    const actions = screen.getByRole('button', { name: `Actions for ${longTitle}` })
+    const addToChat = screen.getByRole('button', { name: `Add ${longTitle} to chat` })
+    const titleSpan = screen.getByText(longTitle)
+    const row = actions.closest('.group')
+
+    assert.ok(row?.className.split(/\s+/).includes('min-w-0'))
+
+    const titleClasses = titleSpan.className.split(/\s+/)
+    assert.ok(titleClasses.includes('line-clamp-2'))
+    assert.ok(titleClasses.includes('wrap-anywhere'))
+    assert.ok(!titleClasses.includes('truncate'))
+    assert.equal(titleSpan.getAttribute('title'), longTitle)
+
+    assert.ok(actions.className.split(/\s+/).includes('top-1.5'))
+    assert.ok(addToChat)
+
+    const metaRow = addToChat.parentElement
+    const metaClasses = metaRow?.className.split(/\s+/) ?? []
+    assert.ok(metaClasses.includes('min-w-0'))
+    assert.ok(metaClasses.includes('flex-wrap'))
+  })
+
+  it('wraps long ingestion error messages containing unbreakable URLs', () => {
+    const errorUrl =
+      'Failed to fetch https://peraturan.bpk.go.id/Download/123456789/VeryLongUnbreakableRegulatoryDocumentFilenameWithoutAnySpacesOrHyphens.pdf'
+
+    render(
+      <LibraryDocumentRow
+        document={{ ...document, ingestStatus: 'failed', ingestError: errorUrl }}
+        onRename={mock.fn(async () => {})}
+        onRetry={mock.fn(async () => {})}
+        onFinishDelete={mock.fn(async () => {})}
+        onRequestDelete={mock.fn()}
+        onAddToChat={mock.fn()}
+      />,
+    )
+
+    const errorEl = screen.getByText(errorUrl)
+    const errorClasses = errorEl.className.split(/\s+/)
+
+    assert.ok(errorClasses.includes('wrap-anywhere'))
+    assert.ok(errorClasses.includes('min-w-0'))
+  })
 })

@@ -133,7 +133,7 @@ export function LibraryDocumentRow({
   }
 
   return (
-    <div className="group relative flex flex-col gap-1 rounded-md px-2.5 py-2 text-[#465A70] hover:bg-[#E2EBF3]">
+    <div className="group relative flex min-w-0 flex-col gap-1 rounded-md px-2.5 py-2 text-[#465A70] hover:bg-[#E2EBF3]">
       {editing ? (
         <form onSubmit={handleRenameSubmit} className="flex flex-col gap-1">
           <div className="flex items-center gap-1">
@@ -184,10 +184,10 @@ export function LibraryDocumentRow({
           )}
         </form>
       ) : (
-        <div className="flex items-start gap-2 pr-6">
+        <div className="flex min-w-0 items-start gap-2 pr-6">
           <FileText className="mt-0.5 size-3.5 shrink-0 text-[#8A9BAE]" />
           <span
-            className="min-w-0 flex-1 truncate text-sm font-medium text-[#0F1E2E]"
+            className="line-clamp-2 min-w-0 flex-1 text-sm font-medium wrap-anywhere text-[#0F1E2E]"
             title={document.title}
           >
             {document.title}
@@ -235,7 +235,7 @@ export function LibraryDocumentRow({
         </DropdownMenu>
       )}
 
-      <div className="flex items-center gap-2 pl-5.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-5.5">
         <StatusBadge status={document.ingestStatus} />
         {document.ingestStatus === 'ready' && (
           <span className="text-[11px] text-[#5E7287]">
@@ -271,10 +271,16 @@ export function LibraryDocumentRow({
       </div>
 
       {retryable && document.ingestError && (
-        <p className="pl-5.5 text-[11px] leading-snug text-[#B42318]">{document.ingestError}</p>
+        <p className="min-w-0 pl-5.5 text-[11px] leading-snug wrap-anywhere text-[#B42318]">
+          {document.ingestError}
+        </p>
       )}
 
-      {retryError && <p className="pl-5.5 text-[11px] leading-snug text-[#B42318]">{retryError}</p>}
+      {retryError && (
+        <p className="min-w-0 pl-5.5 text-[11px] leading-snug wrap-anywhere text-[#B42318]">
+          {retryError}
+        </p>
+      )}
     </div>
   )
 }
