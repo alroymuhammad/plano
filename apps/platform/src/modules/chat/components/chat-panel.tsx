@@ -28,7 +28,7 @@ import type { ChatThreadsController } from '../hooks/use-chat-threads'
 import type { TurnFailure } from '../turn'
 import type { ChatActivity } from '../types'
 import { ChatAlert } from './chat-alert'
-import { ChatComposer } from './chat-composer'
+import { CHAT_PROSE_TEXT_CLASS, ChatComposer } from './chat-composer'
 import { ChatHistoryView } from './chat-history-view'
 import { ChatSourcesCard } from './chat-sources-card'
 import { CitationChip, CitationPopoverGroup, WebCitationChip } from './citation-chip'
@@ -42,8 +42,7 @@ const activityLabels: Record<Exclude<ChatActivity, null>, string> = {
 
 const suggestions = ['Summarize what an RTRW regulates', 'Explain KDB and KLB in an RDTR']
 
-const markdownClassName =
-  'min-w-0 text-sm @min-[400px]/chat:text-[15px] @min-[480px]/chat:text-base leading-relaxed break-words text-[#1E3145] [&_a]:font-medium [&_a]:text-[#1B3B5C] [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:border-[#CBD6E2] [&_blockquote]:pl-3 [&_blockquote]:text-[#465A70] [&_code]:rounded [&_code]:bg-[#EFF4F8] [&_code]:px-1 [&_code]:text-[13px] [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-[#EFF4F8] [&_pre]:p-2 [&_strong]:font-semibold [&_strong]:text-[#0F1E2E] [&_table]:my-2 [&_table]:block [&_table]:overflow-x-auto [&_table]:text-xs [&_td]:border [&_td]:border-[#D6E0EA] [&_td]:px-1.5 [&_td]:py-1 [&_th]:border [&_th]:border-[#D6E0EA] [&_th]:bg-[#F8FAFC] [&_th]:px-1.5 [&_th]:py-1 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0'
+const markdownClassName = `min-w-0 ${CHAT_PROSE_TEXT_CLASS} leading-relaxed break-words text-[#1E3145] [&_a]:font-medium [&_a]:text-[#1B3B5C] [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:border-[#CBD6E2] [&_blockquote]:pl-3 [&_blockquote]:text-[#465A70] [&_code]:rounded [&_code]:bg-[#EFF4F8] [&_code]:px-1 [&_code]:text-[13px] [&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:font-semibold [&_li]:my-0.5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-[#EFF4F8] [&_pre]:p-2 [&_strong]:font-semibold [&_strong]:text-[#0F1E2E] [&_table]:my-2 [&_table]:block [&_table]:overflow-x-auto [&_table]:text-xs [&_td]:border [&_td]:border-[#D6E0EA] [&_td]:px-1.5 [&_td]:py-1 [&_th]:border [&_th]:border-[#D6E0EA] [&_th]:bg-[#F8FAFC] [&_th]:px-1.5 [&_th]:py-1 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0`
 
 function ExternalLink(props: ComponentProps<'a'>) {
   return <a {...props} target="_blank" rel="noopener noreferrer" />
@@ -255,7 +254,9 @@ function ChatMessage({
     return (
       <MessagePrimitive.Root className="flex flex-col">
         <Bubble variant="default" align="end" className="max-w-[85%]">
-          <BubbleContent className="bg-[#1B3B5C]! text-sm @min-[400px]/chat:text-[15px] @min-[480px]/chat:text-base whitespace-pre-wrap break-words text-white">
+          <BubbleContent
+            className={`bg-[#1B3B5C]! ${CHAT_PROSE_TEXT_CLASS} whitespace-pre-wrap break-words text-white`}
+          >
             {messageText(message)}
           </BubbleContent>
         </Bubble>
@@ -463,7 +464,9 @@ export function ChatPanel({
               {!thread.loading && !thread.error && (
                 <>
                   <ThreadPrimitive.Empty className="flex flex-col gap-3">
-                    <div className="rounded-lg border border-[#D6E0EA] bg-white p-3 text-sm @min-[400px]/chat:text-[15px] @min-[480px]/chat:text-base text-[#465A70] shadow-2xs">
+                    <div
+                      className={`rounded-lg border border-[#D6E0EA] bg-white p-3 ${CHAT_PROSE_TEXT_CLASS} text-[#465A70] shadow-2xs`}
+                    >
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[#1B3B5C]">
                         Research Assistant
                       </p>

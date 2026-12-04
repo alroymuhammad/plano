@@ -72,11 +72,11 @@ describe('DocumentsPanel list', () => {
       'Peraturan_Wali_Kota_Surabaya_Nomor_89_Tahun_2024_Tentang_Rencana_Detail_Tata_Ruang_Bagian_Wilayah_Perkotaan_SuperLongUnbreakableRegulationFilenameWithoutSpaces_200chars'
     const action = renderPanel(longTitle)
     const row = action.closest('.group')
-    const viewport = row?.closest('[data-slot="scroll-area-viewport"]')
+    const scrollArea = row?.closest('[data-slot="scroll-area"]')
     const link = screen.getByRole('link', { name: new RegExp(longTitle) })
     const titleSpan = screen.getByText(longTitle)
 
-    assert.ok(viewport?.className.includes('[&>div]:block!'))
+    assert.ok(scrollArea?.className.includes('[&_[data-slot=scroll-area-viewport]>div]:block!'))
 
     const rowClasses = row?.className.split(/\s+/) ?? []
     assert.ok(rowClasses.includes('min-w-0'))

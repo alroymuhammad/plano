@@ -199,7 +199,7 @@ export function LibraryPanel({
         )}
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <div
           ref={listRef}
           tabIndex={-1}

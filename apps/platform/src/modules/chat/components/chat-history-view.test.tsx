@@ -66,9 +66,9 @@ describe('ChatHistoryView', () => {
     const selectButton = screen.getByRole('button', { name: new RegExp(`^${longTitle}`) })
     const actions = screen.getByRole('button', { name: `Actions for ${longTitle}` })
     const titleSpan = screen.getByText(longTitle)
-    const viewport = selectButton.closest('[data-slot="scroll-area-viewport"]')
+    const scrollArea = selectButton.closest('[data-slot="scroll-area"]')
 
-    assert.ok(viewport?.className.includes('[&>div]:block!'))
+    assert.ok(scrollArea?.className.includes('[&_[data-slot=scroll-area-viewport]>div]:block!'))
 
     const buttonClasses = selectButton.className.split(/\s+/)
     assert.ok(buttonClasses.includes('whitespace-normal'))

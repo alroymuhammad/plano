@@ -35,6 +35,8 @@ export type ResolvedWorkspaceLayout = {
   rightOpen: boolean
   leftWidth: number
   rightWidth: number
+  effectiveLeftMax: number
+  effectiveRightMax: number
   mainWidth: number
   showResizeHandles: {
     left: boolean
@@ -217,23 +219,15 @@ function resizePane(
   const resolved = resolveWorkspaceLayout(state)
 
   if (pane === 'left') {
-    const otherOccupied = state.rightOpen ? resolved.rightWidth : 0
-    const maxForMain = state.viewportWidth - MAIN_PANE_MIN - otherOccupied
-    const effectiveMax = Math.max(LEFT_PANE_MIN, Math.min(LEFT_PANE_MAX, maxForMain))
-
     return {
       ...state,
-      savedLeftWidth: clamp(requestedWidth, LEFT_PANE_MIN, effectiveMax),
+      savedLeftWidth: clamp(requestedWidth, LEFT_PANE_MIN, resolved.effectiveLeftMax),
     }
   }
 
-  const otherOccupied = state.leftOpen ? resolved.leftWidth : 0
-  const maxForMain = state.viewportWidth - MAIN_PANE_MIN - otherOccupied
-  const effectiveMax = Math.max(RIGHT_PANE_MIN, Math.min(RIGHT_PANE_MAX, maxForMain))
-
   return {
     ...state,
-    savedRightWidth: clamp(requestedWidth, RIGHT_PANE_MIN, effectiveMax),
+    savedRightWidth: clamp(requestedWidth, RIGHT_PANE_MIN, resolved.effectiveRightMax),
   }
 }
 
@@ -314,6 +308,15 @@ function fitDockedWidths(
   return { leftWidth: desiredLeft, rightWidth: desiredRight }
 }
 
+function effectivePaneMax(
+  viewportWidth: number,
+  min: number,
+  max: number,
+  otherOccupied: number,
+): number {
+  return Math.max(min, Math.min(max, viewportWidth - MAIN_PANE_MIN - otherOccupied))
+}
+
 export function resolveWorkspaceLayout(state: WorkspaceLayoutState): ResolvedWorkspaceLayout {
   const mode = layoutModeForViewport(state.viewportWidth)
   const defaults = defaultPaneWidthsForViewport(state.viewportWidth)
@@ -342,6 +345,18 @@ export function resolveWorkspaceLayout(state: WorkspaceLayoutState): ResolvedWor
     rightOpen: state.rightOpen,
     leftWidth: fitted.leftWidth,
     rightWidth: fitted.rightWidth,
+    effectiveLeftMax: effectivePaneMax(
+      state.viewportWidth,
+      LEFT_PANE_MIN,
+      LEFT_PANE_MAX,
+      occupiedRight,
+    ),
+    effectiveRightMax: effectivePaneMax(
+      state.viewportWidth,
+      RIGHT_PANE_MIN,
+      RIGHT_PANE_MAX,
+      occupiedLeft,
+    ),
     mainWidth: Math.max(0, state.viewportWidth - occupiedLeft - occupiedRight),
     showResizeHandles: {
       left: mode === 'docked' && state.leftOpen,

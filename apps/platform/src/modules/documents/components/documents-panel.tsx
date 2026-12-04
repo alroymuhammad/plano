@@ -208,7 +208,7 @@ export function DocumentsPanel({
         </InputGroup>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <div className="flex w-full flex-col gap-0.5 px-3 pb-3">
           {status === 'loading' && documents.length === 0 && (
             <div className="flex justify-center py-6 text-[#5E7287]">

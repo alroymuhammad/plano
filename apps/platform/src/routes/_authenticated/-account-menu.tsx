@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@plano/ui/components/dropdown-menu'
+import { PRESS_BUTTON_CLASS } from './-workspace-shell'
 
 function getAccountInitial(label: string): string {
   const trimmed = label.trim()
@@ -41,7 +42,7 @@ export function AccountMenu({
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 text-left text-[#0F1E2E] transition-[background-color,transform] duration-[150ms] ease-out hover:bg-[#E2EBF3] active:scale-[0.98] motion-reduce:active:scale-100"
+          className={`h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 text-left text-[#0F1E2E] hover:bg-[#E2EBF3] ${PRESS_BUTTON_CLASS}`}
         >
           <Avatar size="sm" className="shrink-0">
             <AvatarFallback className="bg-[#1B3B5C] text-xs font-semibold text-white">

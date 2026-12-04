@@ -22,12 +22,11 @@ function TestWorkspace({
   onDocumentRoute?: boolean
 }) {
   setViewportWidth(initialViewportWidth)
-  const { layout, viewportWidth, dispatch } = useWorkspaceLayout()
+  const { layout, dispatch } = useWorkspaceLayout()
 
   return (
     <WorkspaceShell
       layout={layout}
-      viewportWidth={viewportWidth}
       dispatch={dispatch}
       header={{ title: 'Perda RTRW Surabaya', status: 'saved' }}
       onDocumentRoute={onDocumentRoute}
@@ -89,7 +88,7 @@ describe('WorkspaceShell docked panes, resize handles, and wide top bar', () => 
     assert.equal(right2560.style.width, '520px')
   })
 
-  it('supports pointer drag resizing with clamps, zero transition during drag, and localStorage persistence', () => {
+  it('supports pointer drag resizing with clamps, no width transition, and localStorage persistence', () => {
     render(<TestWorkspace initialViewportWidth={1440} />)
 
     const leftPane = screen.getByLabelText('Workspace navigation')
@@ -99,7 +98,7 @@ describe('WorkspaceShell docked panes, resize handles, and wide top bar', () => 
     assert.equal(leftHandle.getAttribute('aria-valuemin'), '220')
 
     fireEvent.pointerDown(leftHandle, { button: 0, clientX: 256, pointerId: 1 })
-    assert.ok(leftPane.className.split(' ').includes('transition-none'))
+    assert.ok(!leftPane.className.includes('transition-[width]'))
     assert.equal(document.body.style.userSelect, 'none')
 
     fireEvent.pointerMove(leftHandle, { clientX: 336, pointerId: 1 })
@@ -110,7 +109,7 @@ describe('WorkspaceShell docked panes, resize handles, and wide top bar', () => 
     assert.equal(leftPane.style.width, '400px')
 
     fireEvent.pointerUp(leftHandle, { clientX: 900, pointerId: 1 })
-    assert.ok(!leftPane.className.split(' ').includes('transition-none'))
+    assert.ok(!leftPane.className.includes('transition-[width]'))
     assert.equal(document.body.style.userSelect, '')
 
     const stored = JSON.parse(window.localStorage.getItem(WORKSPACE_LAYOUT_STORAGE_KEY) ?? '{}')

@@ -181,14 +181,14 @@ export function WorkspaceResizeHandle({
       className="group relative z-10 w-0 shrink-0 cursor-col-resize select-none focus-visible:outline-none print:hidden"
     >
       <div
-        className={`absolute inset-y-0 -left-1 w-2 transition-colors duration-150 ease-out ${
+        className={`absolute inset-y-0 -left-1 w-2 transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
           dragging
             ? 'bg-[#1B3B5C]/25'
             : 'bg-transparent group-hover:bg-[#9FB3C8]/35 group-focus-visible:bg-[#1B3B5C]/25'
         }`}
       />
       <div
-        className={`pointer-events-none absolute inset-y-0 left-0 w-px transition-colors duration-150 ease-out ${
+        className={`pointer-events-none absolute inset-y-0 left-0 w-px transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
           dragging
             ? 'bg-[#1B3B5C]'
             : 'bg-transparent group-hover:bg-[#7A90A8] group-focus-visible:bg-[#1B3B5C]'

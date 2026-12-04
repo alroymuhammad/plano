@@ -308,7 +308,7 @@ export function ChatHistoryView({
         </InputGroup>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <div className="flex w-full flex-col gap-0.5 px-3 pb-3">
           {loading && !threads && <HistorySkeletons />}
 

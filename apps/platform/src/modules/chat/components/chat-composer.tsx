@@ -19,6 +19,9 @@ import type { ChatSession } from '../hooks/use-chat-session'
 import { optionId, useLibraryMentions } from '../hooks/use-library-mentions'
 import { LibraryMentionMenu } from './library-mention-menu'
 
+export const CHAT_PROSE_TEXT_CLASS =
+  'text-sm @min-[400px]/chat:text-[15px] @min-[480px]/chat:text-base'
+
 export function ChatComposer({ session, busy }: { session: ChatSession; busy: boolean }) {
   const {
     draft,
@@ -167,7 +170,7 @@ export function ChatComposer({ session, busy }: { session: ChatSession; busy: bo
               readOnly={busy || thread.loading}
               aria-invalid={tooLong}
               placeholder="Ask about regulations or your Case…"
-              className="w-full flex-1 resize-none bg-transparent px-3 py-2.5 text-sm @min-[400px]/chat:text-[15px] @min-[480px]/chat:text-base text-[#0F1E2E] outline-none placeholder:text-[#8A9BAE]"
+              className={`w-full flex-1 resize-none bg-transparent px-3 py-2.5 ${CHAT_PROSE_TEXT_CLASS} text-[#0F1E2E] outline-none placeholder:text-[#8A9BAE]`}
             />
             <InputGroupAddon align="block-end" className="justify-between px-2.5 pb-2 pt-0">
               <div className="flex items-center gap-1">

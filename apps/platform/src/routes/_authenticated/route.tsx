@@ -55,7 +55,7 @@ import {
   WorkspaceHeaderContext,
   type WorkspaceHeader,
 } from './-workspace-header'
-import { WorkspaceShell } from './-workspace-shell'
+import { PRESS_BUTTON_CLASS, WorkspaceShell } from './-workspace-shell'
 import { FindDocumentsPanel } from '../../modules/find-documents/components/find-documents-panel'
 import { useFindDocuments } from '../../modules/find-documents/hooks/use-find-documents'
 import { LibraryPanel } from '../../modules/library/components/library-panel'
@@ -80,14 +80,11 @@ export const Route = createFileRoute('/_authenticated')({
   component: AuthenticatedLayout,
 })
 
-const PRESS_BUTTON_CLASS =
-  'transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100'
-
 function AuthenticatedLayout() {
   const auth = useAuth()
   const signOut = useSignOut()
   const navigate = useNavigate()
-  const { layout, viewportWidth, dispatch } = useWorkspaceLayout()
+  const { layout, dispatch } = useWorkspaceLayout()
   const [chatView, setChatView] = useState<'thread' | 'history'>('thread')
   const [header, setHeader] = useState<WorkspaceHeader>({ title: '', status: 'idle' })
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -169,7 +166,9 @@ function AuthenticatedLayout() {
         <FindDocumentsPanel findDocuments={findDocuments} onBack={() => setSidebarView('menu')} />
       )}
 
-      <ScrollArea className={`min-h-0 flex-1 px-3 py-3 ${sidebarView === 'menu' ? '' : 'hidden'}`}>
+      <ScrollArea
+        className={`min-h-0 flex-1 px-3 py-3 [&_[data-slot=scroll-area-viewport]>div]:block! ${sidebarView === 'menu' ? '' : 'hidden'}`}
+      >
         <div className="flex flex-col gap-1">
           <Button
             asChild
@@ -276,7 +275,6 @@ function AuthenticatedLayout() {
     <>
       <WorkspaceShell
         layout={layout}
-        viewportWidth={viewportWidth}
         dispatch={dispatch}
         header={header}
         onDocumentRoute={onDocumentRoute}

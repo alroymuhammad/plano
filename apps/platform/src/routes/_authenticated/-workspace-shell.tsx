@@ -9,10 +9,7 @@ import { DocumentFormatToolbar } from '../../modules/documents/components/docume
 import type { SaveStatus } from '../../modules/documents/types'
 import type { WorkspaceHeader } from './-workspace-header'
 import {
-  LEFT_PANE_MAX,
   LEFT_PANE_MIN,
-  MAIN_PANE_MIN,
-  RIGHT_PANE_MAX,
   RIGHT_PANE_MIN,
   type ResolvedWorkspaceLayout,
   type WorkspaceLayoutAction,
@@ -27,8 +24,8 @@ const saveStatusLabels: Record<SaveStatus, string> = {
   error: 'Couldn’t save',
 }
 
-const PRESS_BUTTON_CLASS =
-  'transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100'
+export const PRESS_BUTTON_CLASS =
+  'transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:active:scale-100'
 
 const OVERLAY_DRAWER_TRANSITION_CLASS =
   'transition-[transform,opacity] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:translate-x-0 motion-reduce:transition-opacity motion-reduce:duration-150'
@@ -37,9 +34,8 @@ function asideClassName(options: {
   side: 'left' | 'right'
   isOverlay: boolean
   isOpen: boolean
-  paneTransitionClass: string
 }): string {
-  const { side, isOverlay, isOpen, paneTransitionClass } = options
+  const { side, isOverlay, isOpen } = options
   const bgClass = side === 'left' ? 'bg-[#EFF4F8]' : 'bg-white'
   const borderSide = side === 'left' ? 'border-r' : 'border-l'
 
@@ -55,12 +51,11 @@ function asideClassName(options: {
 
   const dockedBorder = isOpen ? `${borderSide} border-[#D6E0EA]` : `${borderSide}-0`
 
-  return `flex h-full shrink-0 flex-col overflow-hidden ${bgClass} print:hidden ${paneTransitionClass} ${dockedBorder}`
+  return `flex h-full shrink-0 flex-col overflow-hidden ${bgClass} print:hidden ${dockedBorder}`
 }
 
 export function WorkspaceShell({
   layout,
-  viewportWidth,
   dispatch,
   header,
   onDocumentRoute,
@@ -71,7 +66,6 @@ export function WorkspaceShell({
   children,
 }: {
   layout: ResolvedWorkspaceLayout
-  viewportWidth: number
   dispatch: Dispatch<WorkspaceLayoutAction>
   header: WorkspaceHeader
   onDocumentRoute: boolean
@@ -146,21 +140,8 @@ export function WorkspaceShell({
   }
 
   const isDragging = layout.draggingPane !== null
-  const paneTransitionClass = isDragging
-    ? 'transition-none'
-    : 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
   const leftRenderedWidth = layout.leftOpen ? layout.leftWidth : 0
   const rightRenderedWidth = layout.rightOpen ? layout.rightWidth : 0
-  const rightOccupied = layout.rightOpen ? layout.rightWidth : 0
-  const leftOccupied = layout.leftOpen ? layout.leftWidth : 0
-  const effectiveLeftMax = Math.max(
-    LEFT_PANE_MIN,
-    Math.min(LEFT_PANE_MAX, viewportWidth - MAIN_PANE_MIN - rightOccupied),
-  )
-  const effectiveRightMax = Math.max(
-    RIGHT_PANE_MIN,
-    Math.min(RIGHT_PANE_MAX, viewportWidth - MAIN_PANE_MIN - leftOccupied),
-  )
 
   return (
     <div
@@ -199,7 +180,6 @@ export function WorkspaceShell({
           side: 'left',
           isOverlay,
           isOpen: layout.leftOpen,
-          paneTransitionClass,
         })}
       >
         <div
@@ -215,7 +195,7 @@ export function WorkspaceShell({
           pane="left"
           width={layout.leftWidth}
           minWidth={LEFT_PANE_MIN}
-          maxWidth={effectiveLeftMax}
+          maxWidth={layout.effectiveLeftMax}
           dragging={layout.draggingPane === 'left'}
           onDragStart={() => dispatch({ type: 'dragStarted', pane: 'left' })}
           onResize={(width) => dispatch({ type: 'resizePane', pane: 'left', width })}
@@ -283,7 +263,9 @@ export function WorkspaceShell({
           )}
         </header>
 
-        <ScrollArea className="min-h-0 flex-1">{children}</ScrollArea>
+        <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
+          {children}
+        </ScrollArea>
       </main>
 
       {layout.showResizeHandles.right && (
@@ -291,7 +273,7 @@ export function WorkspaceShell({
           pane="right"
           width={layout.rightWidth}
           minWidth={RIGHT_PANE_MIN}
-          maxWidth={effectiveRightMax}
+          maxWidth={layout.effectiveRightMax}
           dragging={layout.draggingPane === 'right'}
           onDragStart={() => dispatch({ type: 'dragStarted', pane: 'right' })}
           onResize={(width) => dispatch({ type: 'resizePane', pane: 'right', width })}
@@ -317,7 +299,6 @@ export function WorkspaceShell({
           side: 'right',
           isOverlay,
           isOpen: layout.rightOpen,
-          paneTransitionClass,
         })}
       >
         <div
