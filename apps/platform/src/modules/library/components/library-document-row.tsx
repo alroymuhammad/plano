@@ -24,7 +24,7 @@ function StatusBadge({ status }: { status: IngestStatus }) {
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${style.className}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-medium ${style.className}`}
     >
       {status === 'ingesting' && <Spinner className="size-2.5" />}
       {style.label}
@@ -133,7 +133,7 @@ export function LibraryDocumentRow({
   }
 
   return (
-    <div className="group relative flex flex-col gap-1 rounded-md px-2.5 py-2 text-[#465A70] hover:bg-[#E2EBF3]">
+    <div className="group relative flex min-w-0 flex-col gap-1 rounded-md px-2.5 py-2 text-[#465A70] hover:bg-[#E2EBF3]">
       {editing ? (
         <form onSubmit={handleRenameSubmit} className="flex flex-col gap-1">
           <div className="flex items-center gap-1">
@@ -178,16 +178,14 @@ export function LibraryDocumentRow({
             </Button>
           </div>
           {(validationError || renameError) && (
-            <p className="text-[11px] leading-snug text-[#B42318]">
-              {validationError ?? renameError}
-            </p>
+            <p className="text-xs leading-snug text-[#B42318]">{validationError ?? renameError}</p>
           )}
         </form>
       ) : (
-        <div className="flex items-start gap-2 pr-6">
+        <div className="flex min-w-0 items-start gap-2 pr-6">
           <FileText className="mt-0.5 size-3.5 shrink-0 text-[#8A9BAE]" />
           <span
-            className="min-w-0 flex-1 truncate text-sm font-medium text-[#0F1E2E]"
+            className="line-clamp-2 min-w-0 flex-1 text-sm font-medium wrap-anywhere text-[#0F1E2E] 2xl:text-[15px]"
             title={document.title}
           >
             {document.title}
@@ -235,11 +233,11 @@ export function LibraryDocumentRow({
         </DropdownMenu>
       )}
 
-      <div className="flex items-center gap-2 pl-5.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-5.5">
         <StatusBadge status={document.ingestStatus} />
         {document.ingestStatus === 'ready' && (
-          <span className="text-[11px] text-[#5E7287]">
-            {document.pageCount} {document.pageCount === 1 ? 'page' : 'pages'}
+          <span className="text-xs tabular-nums text-[#5E7287] 2xl:text-[13px]">
+            {document.pageCount.toLocaleString()} {document.pageCount === 1 ? 'page' : 'pages'}
           </span>
         )}
         {document.ingestStatus === 'ready' && (
@@ -249,7 +247,7 @@ export function LibraryDocumentRow({
             size="xs"
             onClick={() => onAddToChat(document.id)}
             aria-label={`Add ${document.title} to chat`}
-            className="ml-auto h-5 gap-1 px-1.5 text-[11px] font-medium text-[#1B3B5C] hover:bg-[#CFDCEA]"
+            className="ml-auto h-5 gap-1 px-1.5 text-xs font-medium text-[#1B3B5C] hover:bg-[#CFDCEA]"
           >
             <MessageSquarePlus className="size-2.5" />
             Add to chat
@@ -262,7 +260,7 @@ export function LibraryDocumentRow({
             size="xs"
             disabled={retrying}
             onClick={() => void handleRetry()}
-            className="h-5 gap-1 px-1.5 text-[11px] font-medium text-[#1B3B5C] hover:bg-[#CFDCEA]"
+            className="h-5 gap-1 px-1.5 text-xs font-medium text-[#1B3B5C] hover:bg-[#CFDCEA]"
           >
             {retrying ? <Spinner className="size-2.5" /> : <RotateCw className="size-2.5" />}
             {retrying ? 'Retrying…' : retryLabel}
@@ -271,10 +269,16 @@ export function LibraryDocumentRow({
       </div>
 
       {retryable && document.ingestError && (
-        <p className="pl-5.5 text-[11px] leading-snug text-[#B42318]">{document.ingestError}</p>
+        <p className="min-w-0 pl-5.5 text-xs leading-snug wrap-anywhere text-[#B42318]">
+          {document.ingestError}
+        </p>
       )}
 
-      {retryError && <p className="pl-5.5 text-[11px] leading-snug text-[#B42318]">{retryError}</p>}
+      {retryError && (
+        <p className="min-w-0 pl-5.5 text-xs leading-snug wrap-anywhere text-[#B42318]">
+          {retryError}
+        </p>
+      )}
     </div>
   )
 }

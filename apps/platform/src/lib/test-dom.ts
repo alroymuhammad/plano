@@ -1,4 +1,10 @@
+import * as React from 'react'
 import { GlobalWindow } from 'happy-dom'
+
+/**
+ * tsx compiles JSX in @plano/ui shadcn components with classic React.createElement.
+ */
+Object.assign(globalThis, { React })
 
 const window = new GlobalWindow({ url: 'http://localhost/' })
 

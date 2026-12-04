@@ -151,7 +151,7 @@ function CadastreScan({ stage, onStop }: { stage: FindDocumentsStage; onStop: ()
         <CadastreScanIcon />
         <div className="min-w-0" aria-live="polite">
           <p className="truncate text-xs font-semibold text-[#0F1E2E]">{active.label}</p>
-          <p className="mt-px text-[11px] leading-snug text-[#5E7287]">{active.detail}</p>
+          <p className="mt-px text-xs leading-snug text-[#5E7287]">{active.detail}</p>
         </div>
       </div>
 
@@ -176,7 +176,7 @@ function CadastreScan({ stage, onStop }: { stage: FindDocumentsStage; onStop: ()
           }
 
           return (
-            <li key={step.stage} className={`flex items-center gap-2 text-[11.5px] ${tone}`}>
+            <li key={step.stage} className={`flex items-center gap-2 text-xs ${tone}`}>
               <span
                 className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full ${
                   index < activeIndex ? 'bg-[#DCE7F2] text-[#1B3B5C]' : ''
@@ -195,7 +195,7 @@ function CadastreScan({ stage, onStop }: { stage: FindDocumentsStage; onStop: ()
           variant="ghost"
           size="xs"
           onClick={onStop}
-          className="text-[11px] font-medium text-[#5E7287] hover:bg-[#EFF4F8] hover:text-[#0F1E2E]"
+          className="text-xs font-medium text-[#5E7287] hover:bg-[#EFF4F8] hover:text-[#0F1E2E]"
         >
           Stop
         </Button>
@@ -210,23 +210,23 @@ function DocumentResultCard({ document }: { document: DocumentResult }) {
       <div className="flex flex-wrap gap-1">
         <Badge
           variant="outline"
-          className={`rounded-[5px] px-1.5 py-[3px] text-[10px] font-semibold ${credibilityStyles[document.sourceCredibility]}`}
+          className={`rounded-[5px] px-1.5 py-[3px] text-xs font-semibold ${credibilityStyles[document.sourceCredibility]}`}
         >
           {credibilityLabels[document.sourceCredibility]}
         </Badge>
         <Badge
           variant="outline"
-          className="rounded-[5px] border-[#DBE4EE] bg-[#F1F5F9] px-1.5 py-[3px] text-[10px] font-semibold text-[#465A70]"
+          className="rounded-[5px] border-[#DBE4EE] bg-[#F1F5F9] px-1.5 py-[3px] text-xs font-semibold text-[#465A70]"
         >
           {levelLabels[document.level]}
         </Badge>
       </div>
 
-      <h3 className="text-[12.5px] leading-snug font-semibold wrap-anywhere text-[#0F1E2E]">
+      <h3 className="text-[13px] leading-snug font-semibold wrap-anywhere text-[#0F1E2E] 2xl:text-[15px]">
         {document.title}
       </h3>
 
-      <p className="rounded-md border border-[#E6EDF4] bg-[#F8FAFC] px-2 py-1.5 text-[11.5px] leading-snug text-[#465A70]">
+      <p className="rounded-md border border-[#E6EDF4] bg-[#F8FAFC] px-2 py-1.5 text-xs leading-snug text-[#465A70] 2xl:text-[13px]">
         {document.relevance}
       </p>
 
@@ -236,7 +236,7 @@ function DocumentResultCard({ document }: { document: DocumentResult }) {
             <Button
               asChild
               size="xs"
-              className="bg-[#1B3B5C] text-[11.5px] text-white hover:bg-[#142D47]"
+              className="bg-[#1B3B5C] text-xs text-white hover:bg-[#142D47]"
             >
               <a href={document.pdfUrl} target="_blank" rel="noopener noreferrer">
                 Download PDF
@@ -248,7 +248,7 @@ function DocumentResultCard({ document }: { document: DocumentResult }) {
               asChild
               variant="outline"
               size="xs"
-              className="border-[#CBD6E2] text-[11.5px] text-[#1E3145] hover:bg-[#EFF4F8]"
+              className="border-[#CBD6E2] text-xs text-[#1E3145] hover:bg-[#EFF4F8]"
             >
               <a href={document.url} target="_blank" rel="noopener noreferrer">
                 Open source
@@ -302,14 +302,14 @@ function RecentSearches({
   return (
     <section aria-label="Recent searches" className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[10.5px] font-semibold tracking-wider text-[#8A9BAE] uppercase">
+        <span className="text-xs font-semibold tracking-wider text-[#8A9BAE] uppercase 2xl:text-[13px]">
           Recent searches
         </span>
         <Button
           variant="ghost"
           size="xs"
           onClick={onClearAll}
-          className="h-5 px-1 text-[11px] text-[#5E7287] hover:bg-[#E2EBF3] hover:text-[#0F1E2E]"
+          className="h-5 px-1 text-xs text-[#5E7287] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] 2xl:text-[13px]"
         >
           Clear all
         </Button>
@@ -391,7 +391,7 @@ function FindDocumentsBody({
           variant="outline"
           size="xs"
           onClick={() => onSearch(state.prompt)}
-          className="mt-2 border-[#FECDCA] bg-white text-[11.5px] text-[#B42318] hover:bg-[#FEF3F2] hover:text-[#B42318]"
+          className="mt-2 border-[#FECDCA] bg-white text-xs text-[#B42318] hover:bg-[#FEF3F2] hover:text-[#B42318]"
         >
           Try again
         </Button>
@@ -418,7 +418,7 @@ function FindDocumentsBody({
       ))}
 
       {notFound.length > 0 && (
-        <div className="rounded-lg border border-dashed border-[#CBD6E2] bg-[#F8FAFC] px-2.5 py-2 text-[11px] text-[#5E7287]">
+        <div className="rounded-lg border border-dashed border-[#CBD6E2] bg-[#F8FAFC] px-2.5 py-2 text-xs text-[#5E7287] 2xl:text-[13px]">
           <strong className="font-semibold text-[#1E3145]">Not found online</strong>
           <ul className="mt-1 list-disc pl-4">
             {notFound.map((rule) => (
@@ -477,7 +477,7 @@ export function FindDocumentsPanel({
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3]"
+          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3] 2xl:text-[15px]"
         >
           <ChevronLeft className="size-4 text-[#5E7287]" />
           Find Documents
@@ -541,7 +541,7 @@ export function FindDocumentsPanel({
               <TabsTrigger
                 key={value}
                 value={value}
-                className="px-1 text-[11px] text-[#465A70] data-[state=active]:text-[#0F1E2E]"
+                className="px-1 text-xs text-[#465A70] data-[state=active]:text-[#0F1E2E]"
               >
                 {label}
               </TabsTrigger>
@@ -550,7 +550,7 @@ export function FindDocumentsPanel({
         </Tabs>
       )}
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <div className="w-full px-3 pb-3">
           <FindDocumentsBody findDocuments={findDocuments} onSearch={runSearch} />
         </div>

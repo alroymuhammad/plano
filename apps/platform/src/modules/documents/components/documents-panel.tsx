@@ -174,7 +174,7 @@ export function DocumentsPanel({
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3]"
+          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3] 2xl:text-[15px]"
         >
           <ChevronLeft className="size-4 text-[#5E7287]" />
           Documents
@@ -208,7 +208,7 @@ export function DocumentsPanel({
         </InputGroup>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <div className="flex w-full flex-col gap-0.5 px-3 pb-3">
           {status === 'loading' && documents.length === 0 && (
             <div className="flex justify-center py-6 text-[#5E7287]">
@@ -216,26 +216,35 @@ export function DocumentsPanel({
             </div>
           )}
 
-          {notice && <p className="px-2.5 py-4 text-xs leading-relaxed text-[#5E7287]">{notice}</p>}
+          {notice && (
+            <p className="px-2.5 py-4 text-xs leading-relaxed text-[#5E7287] 2xl:text-[13px]">
+              {notice}
+            </p>
+          )}
 
           {!notice &&
             matches.map((document) => {
               const active = document.id === activeId
 
               return (
-                <div key={document.id} className="group relative">
+                <div key={document.id} className="group relative min-w-0">
                   <Button
                     asChild
                     variant="ghost"
-                    className={`h-auto w-full flex-col items-start gap-0.5 py-2 pr-9 pl-2.5 text-left ${
+                    className={`h-auto w-full min-w-0 shrink flex-col items-start gap-0.5 py-2 pr-9 pl-2.5 text-left whitespace-normal ${
                       active
                         ? 'bg-[#DCE7F2] text-[#0F1E2E] hover:bg-[#D3E0EE]'
                         : 'text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E]'
                     }`}
                   >
                     <Link to="/document/$documentId" params={{ documentId: document.id }}>
-                      <span className="w-full truncate text-sm font-medium">{document.title}</span>
-                      <span className="text-[11px] font-normal text-[#5E7287]">
+                      <span
+                        className="line-clamp-2 w-full min-w-0 text-sm font-medium wrap-anywhere 2xl:text-[15px]"
+                        title={document.title}
+                      >
+                        {document.title}
+                      </span>
+                      <span className="text-xs font-normal text-[#5E7287] 2xl:text-[13px]">
                         {formatUpdatedAt(document.updatedAt)}
                       </span>
                     </Link>
@@ -247,7 +256,7 @@ export function DocumentsPanel({
                         variant="ghost"
                         size="icon-xs"
                         aria-label={`Actions for ${document.title}`}
-                        className={`absolute top-1/2 right-1.5 -translate-y-1/2 text-[#5E7287] group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#CFDCEA] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#CFDCEA] data-[state=open]:opacity-100 ${
+                        className={`absolute top-1.5 right-1.5 text-[#5E7287] group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#CFDCEA] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#CFDCEA] data-[state=open]:opacity-100 ${
                           active ? 'opacity-100' : 'opacity-0'
                         }`}
                       >

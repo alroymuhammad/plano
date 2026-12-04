@@ -31,7 +31,7 @@ export function LibraryMentionMenu({
       className="absolute inset-x-0 bottom-full z-20 mb-1.5 overflow-hidden rounded-lg border border-[#D6E0EA] bg-white shadow-lg"
       onMouseDown={(event) => event.preventDefault()}
     >
-      <p className="flex items-center gap-1.5 border-b border-[#E6EDF4] px-2.5 py-1.5 text-[11px] font-medium text-[#5E7287]">
+      <p className="flex items-center gap-1.5 border-b border-[#E6EDF4] px-2.5 py-1.5 text-xs font-medium text-[#5E7287]">
         <Library className="size-3" />
         Library Documents
       </p>
@@ -58,9 +58,7 @@ export function LibraryMentionMenu({
               >
                 <span className="truncate">{document.title}</span>
                 {document.ingestStatus !== 'ready' && (
-                  <span className="shrink-0 text-[11px]">
-                    {STATUS_LABELS[document.ingestStatus]}
-                  </span>
+                  <span className="shrink-0 text-xs">{STATUS_LABELS[document.ingestStatus]}</span>
                 )}
               </li>
             )

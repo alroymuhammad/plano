@@ -131,7 +131,7 @@ function InlineRenameRow({
         aria-label="Rename chat thread"
         className="h-8 border-[#CBD6E2] bg-white px-2 text-sm text-[#0F1E2E] focus-visible:border-[#1B3B5C] focus-visible:ring-[#1B3B5C]/15"
       />
-      {error && <p className="px-1 text-[11px] text-[#B42318]">{error}</p>}
+      {error && <p className="px-1 text-xs text-[#B42318]">{error}</p>}
     </form>
   )
 }
@@ -166,14 +166,19 @@ function HistoryRow({
       <Button
         variant="ghost"
         onClick={onSelect}
-        className={`h-auto w-full flex-col items-start gap-0.5 py-2 pr-9 pl-2.5 text-left ${
+        className={`h-auto w-full min-w-0 shrink flex-col items-start gap-0.5 py-2 pr-9 pl-2.5 text-left whitespace-normal ${
           active
             ? 'bg-[#DCE7F2] text-[#0F1E2E] hover:bg-[#D3E0EE]'
             : 'text-[#465A70] hover:bg-[#EFF4F8] hover:text-[#0F1E2E]'
         }`}
       >
-        <span className="w-full truncate text-sm font-medium">{thread.title}</span>
-        <span className="text-[11px] font-normal text-[#5E7287]">
+        <span
+          className="line-clamp-2 w-full min-w-0 text-sm font-medium wrap-anywhere 2xl:text-[15px]"
+          title={thread.title}
+        >
+          {thread.title}
+        </span>
+        <span className="text-xs font-normal text-[#5E7287] 2xl:text-[13px]">
           {formatUpdatedAt(thread.updatedAt)}
         </span>
       </Button>
@@ -185,7 +190,7 @@ function HistoryRow({
             size="icon-xs"
             aria-label={`Actions for ${thread.title}`}
             data-thread-actions={thread.id}
-            className={`absolute top-1/2 right-1.5 -translate-y-1/2 text-[#5E7287] group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#D6E3F0] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#D6E3F0] data-[state=open]:opacity-100 ${
+            className={`absolute top-1.5 right-1.5 text-[#5E7287] group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#D6E3F0] hover:text-[#0F1E2E] focus-visible:opacity-100 data-[state=open]:bg-[#D6E3F0] data-[state=open]:opacity-100 ${
               active ? 'opacity-100' : 'opacity-0'
             }`}
           >
@@ -281,7 +286,7 @@ export function ChatHistoryView({
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3]"
+          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3] 2xl:text-[15px]"
         >
           <ChevronLeft className="size-4 text-[#5E7287]" />
           Chat History
@@ -303,7 +308,7 @@ export function ChatHistoryView({
         </InputGroup>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <div className="flex w-full flex-col gap-0.5 px-3 pb-3">
           {loading && !threads && <HistorySkeletons />}
 

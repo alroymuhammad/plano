@@ -168,3 +168,21 @@ describe('DocumentFormatToolbar disabled state', () => {
     assert.equal(screen.getByRole('button', { name: 'Bold' }).hasAttribute('disabled'), false)
   })
 })
+
+describe('DocumentFormatToolbar container gating', () => {
+  afterEach(cleanup)
+
+  it('gates visibility on @container/main width (>=640px) instead of viewport md:', () => {
+    render(<DocumentFormatToolbar editor={null} disabled={false} />)
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Document formatting' })
+    const classes = toolbar.className.split(/\s+/)
+
+    assert.ok(classes.includes('hidden'))
+    assert.ok(classes.includes('@min-[640px]/main:flex'))
+    assert.equal(
+      classes.some((name) => name.startsWith('md:')),
+      false,
+    )
+  })
+})

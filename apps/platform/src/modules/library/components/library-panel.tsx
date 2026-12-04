@@ -89,13 +89,13 @@ export function LibraryPanel({
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3]"
+          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3] 2xl:text-[15px]"
         >
           <ChevronLeft className="size-4 text-[#5E7287]" />
           Library
         </Button>
 
-        <span className="text-[11px] text-[#5E7287]">
+        <span className="text-xs text-[#5E7287] 2xl:text-[13px]">
           {documents ? `${documents.length}/${MAX_LIBRARY_DOCUMENTS}` : ''}
         </span>
       </div>
@@ -123,7 +123,7 @@ export function LibraryPanel({
           {uploading ? <Spinner className="size-3.5" /> : <Upload className="size-3.5" />}
           {uploading ? 'Uploading…' : 'Upload PDFs'}
         </Button>
-        <p className="text-center text-[10px] leading-snug text-[#8A9BAE]">
+        <p className="text-center text-xs leading-snug text-[#8A9BAE] 2xl:text-[13px]">
           {full
             ? 'Library is full. Delete a Library Document to add new ones.'
             : `Drop up to ${MAX_UPLOAD_FILES} PDFs, 25 MB each`}
@@ -143,12 +143,12 @@ export function LibraryPanel({
             >
               <X className="size-3" />
             </Button>
-            <p className="text-[11px] leading-snug text-[#B42318]">{pollError}</p>
+            <p className="text-xs leading-snug text-[#B42318]">{pollError}</p>
             <Button
               variant="ghost"
               size="xs"
               onClick={() => void refresh()}
-              className="h-5 self-start px-1 text-[11px] font-medium text-[#B42318] hover:bg-[#FDE4E2]"
+              className="h-5 self-start px-1 text-xs font-medium text-[#B42318] hover:bg-[#FDE4E2]"
             >
               Try again
             </Button>
@@ -172,7 +172,7 @@ export function LibraryPanel({
             {notices.map((notice, index) => (
               <p
                 key={`${notice.fileName}-${index}`}
-                className={`text-[11px] leading-snug ${
+                className={`text-xs leading-snug ${
                   notice.tone === 'error' ? 'text-[#B42318]' : 'text-[#465A70]'
                 }`}
               >
@@ -199,7 +199,7 @@ export function LibraryPanel({
         )}
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:block!">
         <div
           ref={listRef}
           tabIndex={-1}

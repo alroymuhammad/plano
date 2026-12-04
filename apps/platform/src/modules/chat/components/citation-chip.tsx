@@ -179,7 +179,7 @@ function CitationItem({
               group.hoverLeave(id)
             }
           }}
-          className="inline-flex h-5 items-center rounded-full bg-[#E8F0F8] px-1.5 align-baseline text-[11px] leading-none font-medium whitespace-nowrap text-[#1B3B5C] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none hover:bg-[#DCE7F2] focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
+          className="inline-flex h-5 items-center rounded-full bg-[#E8F0F8] px-1.5 align-baseline text-xs leading-none font-medium whitespace-nowrap text-[#1B3B5C] transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none hover:bg-[#DCE7F2] focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           {label}
         </button>
@@ -221,7 +221,7 @@ function CitationItem({
         <p className="font-medium leading-snug break-words text-[#0F1E2E]">
           {source.documentTitle}
         </p>
-        <div className="mt-1 flex items-start justify-between gap-2 text-[11px] text-[#5E7287]">
+        <div className="mt-1 flex items-start justify-between gap-2 text-xs text-[#5E7287]">
           <span className="min-w-0 break-words">{source.heading}</span>
           <span className="shrink-0 tabular-nums">
             {formatPageSpan(source.pageStart, source.pageEnd)}
@@ -261,7 +261,7 @@ export function WebCitationChip({ source }: { source: WebChatSource }) {
     },
   }
   const chipClass =
-    'inline-flex h-5 max-w-full items-center gap-1 rounded-full border border-dashed border-[#B8C7D6] bg-white px-1.5 align-baseline text-[11px] leading-none font-medium whitespace-nowrap text-[#465A70]! no-underline! outline-none transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#8FA5BB] hover:bg-[#F3F7FA] hover:text-[#0F1E2E] focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100'
+    'inline-flex h-5 max-w-full items-center gap-1 rounded-full border border-dashed border-[#B8C7D6] bg-white px-1.5 align-baseline text-xs leading-none font-medium whitespace-nowrap text-[#465A70]! no-underline! outline-none transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[#8FA5BB] hover:bg-[#F3F7FA] hover:text-[#0F1E2E] focus-visible:ring-2 focus-visible:ring-[#1B3B5C]/25 active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100'
   const label = (
     <>
       <Globe className="size-3 shrink-0 text-[#5E7287]" aria-hidden="true" />
@@ -316,7 +316,7 @@ export function WebCitationChip({ source }: { source: WebChatSource }) {
         className="w-80 max-w-[calc(100vw-2rem)] [--tw-ease:cubic-bezier(0.23,1,0.32,1)] animation-duration-150 p-3 text-xs data-[instant]:!animate-none motion-reduce:!animate-none"
       >
         <p className="font-medium leading-snug break-words text-[#0F1E2E]">{source.title}</p>
-        {hostname && <p className="mt-1 truncate text-[11px] text-[#5E7287]">{hostname}</p>}
+        {hostname && <p className="mt-1 truncate text-xs text-[#5E7287]">{hostname}</p>}
       </PopoverContent>
     </Popover>
   )
