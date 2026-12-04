@@ -93,7 +93,7 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: [ci]
-    if: (github.event_name == 'push' || inputs.action == 'deploy') && vars.DEPLOY_ENABLED != 'false'
+    if: (github.event_name == 'push' || inputs.action == 'deploy') && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
