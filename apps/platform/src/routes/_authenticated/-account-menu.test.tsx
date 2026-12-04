@@ -37,4 +37,21 @@ describe('AccountMenu', () => {
     assert.ok(trigger)
     assert.ok(trigger.textContent?.includes('A'))
   })
+
+  it('enforces a 12px typography floor and 2xl wide-screen text scaling', () => {
+    const { container } = render(
+      <AccountMenu
+        email="analyst@plano.id"
+        name="Rina Wijaya"
+        signingOut={false}
+        onSignOut={mock.fn()}
+      />,
+    )
+
+    const label = screen.getByText('analyst@plano.id')
+
+    assert.ok(label.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.equal(container.innerHTML.includes('text-[11px]'), false)
+    assert.equal(container.innerHTML.includes('text-[10px]'), false)
+  })
 })

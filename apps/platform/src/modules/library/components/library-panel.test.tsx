@@ -42,4 +42,22 @@ describe('LibraryPanel', () => {
     assert.ok(list.classList.contains('w-full'))
     assert.ok(!list.classList.contains('w-64'))
   })
+
+  it('enforces a 12px typography floor and 2xl wide-screen text scaling', () => {
+    const { container } = render(
+      <LibraryPanel library={libraryFixture()} onBack={mock.fn()} onAddToChat={mock.fn()} />,
+    )
+
+    const backButton = screen.getByRole('button', { name: 'Library' })
+    const count = screen.getByText('1/30')
+    const hint = screen.getByText(/Drop up to/)
+
+    assert.ok(backButton.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.ok(count.className.split(/\s+/).includes('text-xs'))
+    assert.ok(count.className.split(/\s+/).includes('2xl:text-[13px]'))
+    assert.ok(hint.className.split(/\s+/).includes('text-xs'))
+    assert.ok(hint.className.split(/\s+/).includes('2xl:text-[13px]'))
+    assert.equal(container.innerHTML.includes('text-[10px]'), false)
+    assert.equal(container.innerHTML.includes('text-[11px]'), false)
+  })
 })

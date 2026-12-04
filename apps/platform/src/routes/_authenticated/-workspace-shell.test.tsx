@@ -185,4 +185,17 @@ describe('WorkspaceShell docked panes, resize handles, and wide top bar', () => 
     assert.ok(screen.getByRole('button', { name: 'Expand left sidebar' }))
     assert.ok(screen.getByRole('button', { name: 'Open AI Chat panel' }))
   })
+
+  it('steps up top-bar title and save status typography at 2xl without sub-12px classes', () => {
+    const { container } = render(<TestWorkspace initialViewportWidth={2560} />)
+
+    const title = screen.getByText('Perda RTRW Surabaya')
+    const status = screen.getByText('Saved')
+
+    assert.ok(title.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.ok(status.className.split(/\s+/).includes('text-xs'))
+    assert.ok(status.className.split(/\s+/).includes('2xl:text-[13px]'))
+    assert.equal(container.innerHTML.includes('text-[11px]'), false)
+    assert.equal(container.innerHTML.includes('text-[10px]'), false)
+  })
 })

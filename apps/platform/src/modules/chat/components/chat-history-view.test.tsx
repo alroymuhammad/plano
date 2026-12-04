@@ -85,4 +85,19 @@ describe('ChatHistoryView', () => {
     assert.ok(actionClasses.includes('top-1.5'))
     assert.ok(!actionClasses.includes('top-1/2'))
   })
+
+  it('enforces a 12px typography floor and 2xl wide-screen text scaling', () => {
+    const { container } = renderHistory('RTRW Surabaya thread')
+
+    const backButton = screen.getByRole('button', { name: 'Chat History' })
+    const titleSpan = screen.getByText('RTRW Surabaya thread')
+    const timestampSpan = titleSpan.nextElementSibling
+
+    assert.ok(backButton.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.ok(titleSpan.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.ok(timestampSpan?.className.split(/\s+/).includes('text-xs'))
+    assert.ok(timestampSpan?.className.split(/\s+/).includes('2xl:text-[13px]'))
+    assert.equal(container.innerHTML.includes('text-[11px]'), false)
+    assert.equal(container.innerHTML.includes('text-[10px]'), false)
+  })
 })

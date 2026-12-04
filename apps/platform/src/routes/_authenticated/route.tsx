@@ -175,7 +175,7 @@ function AuthenticatedLayout() {
             asChild
             variant="ghost"
             size="sm"
-            className={`mb-1 h-9 justify-start gap-2.5 px-2.5 text-sm font-medium text-[#1B3B5C] hover:bg-[#E2EBF3] hover:text-[#142D47] ${PRESS_BUTTON_CLASS}`}
+            className={`mb-1 h-9 justify-start gap-2.5 px-2.5 text-sm font-medium text-[#1B3B5C] hover:bg-[#E2EBF3] hover:text-[#142D47] 2xl:text-[15px] ${PRESS_BUTTON_CLASS}`}
           >
             <Link to="/document" state={startNewDocument}>
               <PlusCircle className="size-4" />
@@ -188,7 +188,7 @@ function AuthenticatedLayout() {
               variant="ghost"
               size="sm"
               onClick={() => setSidebarView('documents')}
-              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] ${PRESS_BUTTON_CLASS}`}
+              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] 2xl:text-[15px] ${PRESS_BUTTON_CLASS}`}
             >
               <span className="flex items-center gap-2.5 truncate">
                 <FileText className="size-4 text-[#5E7287]" />
@@ -201,7 +201,7 @@ function AuthenticatedLayout() {
               variant="ghost"
               size="sm"
               onClick={() => setSidebarView('library')}
-              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] ${PRESS_BUTTON_CLASS}`}
+              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] 2xl:text-[15px] ${PRESS_BUTTON_CLASS}`}
             >
               <span className="flex items-center gap-2.5 truncate">
                 <Library className="size-4 text-[#5E7287]" />
@@ -214,7 +214,7 @@ function AuthenticatedLayout() {
               variant="ghost"
               size="sm"
               onClick={() => setSidebarView('find-documents')}
-              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] ${PRESS_BUTTON_CLASS}`}
+              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] 2xl:text-[15px] ${PRESS_BUTTON_CLASS}`}
             >
               <span className="flex items-center gap-2.5 truncate">
                 <Search className="size-4 text-[#5E7287]" />
@@ -227,13 +227,13 @@ function AuthenticatedLayout() {
               variant="ghost"
               size="sm"
               onClick={() => dispatch({ type: 'togglePane', pane: 'right' })}
-              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] ${PRESS_BUTTON_CLASS}`}
+              className={`h-9 justify-between px-2.5 text-sm font-medium text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] 2xl:text-[15px] ${PRESS_BUTTON_CLASS}`}
             >
               <span className="flex items-center gap-2.5 truncate">
                 <MessageSquare className="size-4 text-[#5E7287]" />
                 <span className="truncate">AI Chat</span>
               </span>
-              <span className="text-[11px] font-medium text-[#5E7287]">
+              <span className="text-xs font-medium text-[#5E7287] 2xl:text-[13px]">
                 {layout.rightOpen ? 'Open' : 'Hidden'}
               </span>
             </Button>
@@ -244,13 +244,13 @@ function AuthenticatedLayout() {
       <div className="shrink-0 px-3 pb-3 pt-2">
         <Separator className="mb-3 bg-[#D6E0EA]" />
         <div className="flex items-center justify-between gap-2 px-1">
-          <span className="truncate text-xs text-[#5E7287]">Plano Workspace</span>
+          <span className="truncate text-xs text-[#5E7287] 2xl:text-[13px]">Plano Workspace</span>
           <Button
             variant="ghost"
             size="xs"
             disabled={workspaceSignOut.busy}
             onClick={() => void workspaceSignOut.requestSignOut()}
-            className={`text-xs text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] ${PRESS_BUTTON_CLASS}`}
+            className={`text-xs text-[#465A70] hover:bg-[#E2EBF3] hover:text-[#0F1E2E] 2xl:text-[13px] ${PRESS_BUTTON_CLASS}`}
           >
             Sign out
           </Button>

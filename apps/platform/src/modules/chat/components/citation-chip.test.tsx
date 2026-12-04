@@ -187,4 +187,24 @@ describe('WebCitationChip', () => {
       unmount()
     }
   })
+
+  it('enforces a 12px typography floor on citation chips and popovers', async () => {
+    const { container, unmount } = renderChip([rdtr])
+    const chip = screen.getByRole('button', { name: /RDTR/ })
+
+    assert.ok(chip.className.split(/\s+/).includes('text-xs'))
+    assert.equal(container.innerHTML.includes('text-[11px]'), false)
+
+    fireEvent.click(chip)
+    const dialog = screen.getByRole('dialog')
+
+    assert.equal(dialog.innerHTML.includes('text-[11px]'), false)
+    unmount()
+
+    const webRender = renderWebChip(web)
+    const link = screen.getByRole('link')
+
+    assert.ok(link.className.split(/\s+/).includes('text-xs'))
+    assert.equal(webRender.container.innerHTML.includes('text-[11px]'), false)
+  })
 })

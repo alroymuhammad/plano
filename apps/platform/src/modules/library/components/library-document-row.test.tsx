@@ -110,4 +110,30 @@ describe('LibraryDocumentRow', () => {
 
     assert.ok(pageCount.className.split(/\s+/).includes('tabular-nums'))
   })
+
+  it('enforces a 12px typography floor and 2xl wide-screen text scaling', () => {
+    const { container } = render(
+      <LibraryDocumentRow
+        document={document}
+        onRename={mock.fn(async () => {})}
+        onRetry={mock.fn(async () => {})}
+        onFinishDelete={mock.fn(async () => {})}
+        onRequestDelete={mock.fn()}
+        onAddToChat={mock.fn()}
+      />,
+    )
+
+    const title = screen.getByText(document.title)
+    const statusBadge = screen.getByText('Ready')
+    const pageCount = screen.getByText('12 pages')
+    const addToChat = screen.getByRole('button', { name: `Add ${document.title} to chat` })
+
+    assert.ok(title.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.ok(statusBadge.className.split(/\s+/).includes('text-xs'))
+    assert.ok(pageCount.className.split(/\s+/).includes('text-xs'))
+    assert.ok(pageCount.className.split(/\s+/).includes('2xl:text-[13px]'))
+    assert.ok(addToChat.className.split(/\s+/).includes('text-xs'))
+    assert.equal(container.innerHTML.includes('text-[10px]'), false)
+    assert.equal(container.innerHTML.includes('text-[11px]'), false)
+  })
 })
