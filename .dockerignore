@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+.git
+.gitignore
+.env
+.env.*
+apps/api/data
+packages/agents/data
+lens
+dist
+**/dist
+CALL_GRAPH_OUTPUT.md
+DESIGN_GRAPH.md
+DESIGN_THINKING.md
+GRAPH_PROTOCOL.md
+.DS_Store
+*.log

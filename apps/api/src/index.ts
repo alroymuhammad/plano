@@ -18,6 +18,7 @@ import { createChatRouter } from './modules/chat/router'
 import { createDocumentsRouter } from './modules/documents/router'
 import { createFindDocumentsRouter } from './modules/find-documents/router'
 import { createLibraryModule } from './modules/library/router'
+import { createHealthRouter, parsePort } from './server-config'
 
 const { observability, pipelineObservability } = createLens()
 const getSession = (headers: Headers) => auth.api.getSession({ headers })
@@ -56,7 +57,7 @@ app.onError((error, c) => {
   return c.json({ error: 'Internal server error' }, 500)
 })
 
-app.get('/', (c) => c.text('ok'))
+app.route('/', createHealthRouter())
 
 app.route('/auth', createAuthRouter({ auth, disableSignUp: signUpDisabled }))
 
@@ -92,8 +93,10 @@ if (interrupted > 0) {
   console.log(`[library] marked ${interrupted} interrupted ingestion(s) failed`)
 }
 
-serve({ fetch: app.fetch, port: 3000 }, ({ port }) => {
-  console.log(`api listening on http://localhost:${port}`)
+const port = parsePort(process.env.PORT)
+
+serve({ fetch: app.fetch, port }, ({ port: listeningPort }) => {
+  console.log(`api listening on http://localhost:${listeningPort}`)
 })
 
 export type AppType = typeof routes
