@@ -41,6 +41,7 @@ function TestWorkspace({
           >
             Collapse left sidebar
           </button>
+          <a href="/document/doc-1">Regulation 1</a>
         </div>
       }
       rightPane={
@@ -184,5 +185,160 @@ describe('WorkspaceShell docked panes, resize handles, and wide top bar', () => 
     assert.equal(screen.queryByRole('separator', { name: 'Resize AI Chat panel' }), null)
     assert.ok(screen.getByRole('button', { name: 'Expand left sidebar' }))
     assert.ok(screen.getByRole('button', { name: 'Open AI Chat panel' }))
+  })
+})
+
+describe('WorkspaceShell overlay drawers (<1024px) with scoped attention', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
+  afterEach(() => {
+    cleanup()
+    window.localStorage.clear()
+  })
+
+  it('renders LeftRail and AiChatPane as fixed overlay drawers without squeezing <main> below 1024px', () => {
+    for (const width of [320, 375, 768]) {
+      const { unmount } = render(<TestWorkspace initialViewportWidth={width} />)
+
+      const main = screen.getByRole('main')
+      const leftAside = document.querySelector('aside[aria-label="Workspace navigation"]')
+      const rightAside = document.querySelector('aside[aria-label="AI Chat assistant"]')
+
+      assert.ok(leftAside)
+      assert.ok(rightAside)
+      assert.ok(main.className.includes('flex-1'))
+      assert.ok(leftAside.className.includes('fixed'))
+      assert.ok(rightAside.className.includes('fixed'))
+      assert.equal(leftAside.getAttribute('aria-hidden'), 'true')
+      assert.equal(rightAside.getAttribute('aria-hidden'), 'true')
+      assert.ok(leftAside.className.includes('-translate-x-full'))
+      assert.ok(rightAside.className.includes('translate-x-full'))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Expand left sidebar' }))
+
+      const openLeftDialog = screen.getByRole('dialog', { name: 'Workspace navigation' })
+
+      assert.equal(openLeftDialog.getAttribute('aria-modal'), 'true')
+      assert.equal(openLeftDialog.getAttribute('aria-hidden'), null)
+      assert.ok(openLeftDialog.className.includes('translate-x-0'))
+      assert.ok(openLeftDialog.className.includes('opacity-100'))
+      assert.ok(openLeftDialog.className.includes('motion-reduce:translate-x-0'))
+
+      unmount()
+    }
+  })
+
+  it('enforces mutual exclusion between LeftRail and AiChatPane and dismisses via backdrop scrim', () => {
+    render(<TestWorkspace initialViewportWidth={768} />)
+
+    const backdrop = screen.getByTestId('workspace-drawer-backdrop')
+
+    assert.ok(backdrop.className.includes('opacity-0'))
+    assert.ok(backdrop.className.includes('pointer-events-none'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand left sidebar' }))
+
+    assert.ok(screen.getByRole('dialog', { name: 'Workspace navigation' }))
+    assert.equal(screen.queryByRole('dialog', { name: 'AI Chat assistant' }), null)
+    assert.ok(backdrop.className.includes('opacity-100'))
+    assert.ok(!backdrop.className.includes('pointer-events-none'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open AI Chat panel' }))
+
+    assert.equal(screen.queryByRole('dialog', { name: 'Workspace navigation' }), null)
+    assert.ok(screen.getByRole('dialog', { name: 'AI Chat assistant' }))
+    assert.ok(backdrop.className.includes('opacity-100'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand left sidebar' }))
+
+    assert.ok(screen.getByRole('dialog', { name: 'Workspace navigation' }))
+    assert.equal(screen.queryByRole('dialog', { name: 'AI Chat assistant' }), null)
+
+    fireEvent.click(backdrop)
+
+    assert.equal(screen.queryByRole('dialog', { name: 'Workspace navigation' }), null)
+    assert.equal(screen.queryByRole('dialog', { name: 'AI Chat assistant' }), null)
+    assert.ok(backdrop.className.includes('opacity-0'))
+    assert.ok(backdrop.className.includes('pointer-events-none'))
+  })
+
+  it('dismisses overlay drawers on Escape, collapse button, or left-rail navigation and restores focus to the triggering toggle', () => {
+    render(<TestWorkspace initialViewportWidth={375} />)
+
+    const expandLeft = screen.getByRole('button', { name: 'Expand left sidebar' })
+
+    fireEvent.click(expandLeft)
+
+    const leftDialog = screen.getByRole('dialog', { name: 'Workspace navigation' })
+
+    assert.equal(document.activeElement, leftDialog)
+
+    const preventedEsc = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+
+    preventedEsc.preventDefault()
+    window.dispatchEvent(preventedEsc)
+    assert.ok(screen.getByRole('dialog', { name: 'Workspace navigation' }))
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    assert.equal(screen.queryByRole('dialog', { name: 'Workspace navigation' }), null)
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: 'Expand left sidebar' }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open AI Chat panel' }))
+
+    const rightDialog = screen.getByRole('dialog', { name: 'AI Chat assistant' })
+
+    assert.equal(document.activeElement, rightDialog)
+
+    fireEvent.click(screen.getByTestId('workspace-drawer-backdrop'))
+    assert.equal(screen.queryByRole('dialog', { name: 'AI Chat assistant' }), null)
+    assert.equal(document.activeElement, screen.getByRole('button', { name: 'Open AI Chat panel' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand left sidebar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse left sidebar' }))
+    assert.equal(screen.queryByRole('dialog', { name: 'Workspace navigation' }), null)
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: 'Expand left sidebar' }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand left sidebar' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Regulation 1' }))
+    assert.equal(screen.queryByRole('dialog', { name: 'Workspace navigation' }), null)
+    assert.equal(
+      document.activeElement,
+      screen.getByRole('button', { name: 'Expand left sidebar' }),
+    )
+  })
+
+  it('keeps both-sidebars-closed top-bar restore triggers reachable at 320px, 375px, and 768px', () => {
+    for (const width of [320, 375, 768]) {
+      const { unmount } = render(<TestWorkspace initialViewportWidth={width} />)
+
+      const expandLeft = screen.getByRole('button', { name: 'Expand left sidebar' })
+      const openChat = screen.getByRole('button', { name: 'Open AI Chat panel' })
+
+      assert.ok(expandLeft)
+      assert.ok(openChat)
+      assert.ok(screen.getByText('Perda RTRW Surabaya'))
+      assert.ok(screen.getByText('Saved'))
+
+      fireEvent.click(expandLeft)
+      assert.ok(screen.getByRole('dialog', { name: 'Workspace navigation' }))
+
+      fireEvent.click(screen.getByTestId('workspace-drawer-backdrop'))
+      assert.ok(screen.getByRole('button', { name: 'Expand left sidebar' }))
+      assert.ok(screen.getByRole('button', { name: 'Open AI Chat panel' }))
+
+      unmount()
+    }
   })
 })

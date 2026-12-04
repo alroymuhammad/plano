@@ -3,7 +3,7 @@ import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Separator } from '@plano/ui/components/separator'
 import type { Editor } from '@tiptap/react'
 import { ChevronsRight, MessageSquare } from 'lucide-react'
-import type { Dispatch, ReactNode } from 'react'
+import { useEffect, useRef, type Dispatch, type MouseEvent, type ReactNode } from 'react'
 import { DocumentExport } from '../../modules/documents/components/document-export'
 import { DocumentFormatToolbar } from '../../modules/documents/components/document-toolbar'
 import type { SaveStatus } from '../../modules/documents/types'
@@ -30,6 +30,34 @@ const saveStatusLabels: Record<SaveStatus, string> = {
 const PRESS_BUTTON_CLASS =
   'transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100'
 
+const OVERLAY_DRAWER_TRANSITION_CLASS =
+  'transition-[transform,opacity] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:translate-x-0 motion-reduce:transition-opacity motion-reduce:duration-150'
+
+function asideClassName(options: {
+  side: 'left' | 'right'
+  isOverlay: boolean
+  isOpen: boolean
+  paneTransitionClass: string
+}): string {
+  const { side, isOverlay, isOpen, paneTransitionClass } = options
+  const bgClass = side === 'left' ? 'bg-[#EFF4F8]' : 'bg-white'
+  const borderSide = side === 'left' ? 'border-r' : 'border-l'
+
+  if (isOverlay) {
+    const positionClass = side === 'left' ? 'left-0' : 'right-0'
+    const closedTransform = side === 'left' ? '-translate-x-full' : 'translate-x-full'
+    const stateClass = isOpen
+      ? 'translate-x-0 opacity-100 duration-300'
+      : `${closedTransform} opacity-0 pointer-events-none duration-200`
+
+    return `fixed inset-y-0 ${positionClass} z-50 flex h-full max-w-full flex-col overflow-hidden ${borderSide} border-[#D6E0EA] ${bgClass} shadow-xl outline-none print:hidden ${OVERLAY_DRAWER_TRANSITION_CLASS} ${stateClass}`
+  }
+
+  const dockedBorder = isOpen ? `${borderSide} border-[#D6E0EA]` : `${borderSide}-0`
+
+  return `flex h-full shrink-0 flex-col overflow-hidden ${bgClass} print:hidden ${paneTransitionClass} ${dockedBorder}`
+}
+
 export function WorkspaceShell({
   layout,
   viewportWidth,
@@ -53,6 +81,70 @@ export function WorkspaceShell({
   rightPane: ReactNode
   children: ReactNode
 }) {
+  const isOverlay = layout.mode === 'overlay'
+  const leftAsideRef = useRef<HTMLElement>(null)
+  const rightAsideRef = useRef<HTMLElement>(null)
+  const leftToggleRef = useRef<HTMLButtonElement>(null)
+  const rightToggleRef = useRef<HTMLButtonElement>(null)
+  const previousOverlayPaneRef = useRef<'left' | 'right' | null>(null)
+  let activeOverlayPane: 'left' | 'right' | null = null
+
+  if (isOverlay) {
+    if (layout.leftOpen) {
+      activeOverlayPane = 'left'
+    } else if (layout.rightOpen) {
+      activeOverlayPane = 'right'
+    }
+  }
+
+  useEffect(() => {
+    if (!isOverlay || (!layout.leftOpen && !layout.rightOpen)) {
+      return
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) {
+        return
+      }
+
+      dispatch({ type: 'dismissOverlay' })
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOverlay, layout.leftOpen, layout.rightOpen, dispatch])
+
+  useEffect(() => {
+    const previousPane = previousOverlayPaneRef.current
+
+    previousOverlayPaneRef.current = activeOverlayPane
+
+    if (activeOverlayPane === 'left' && previousPane !== 'left') {
+      leftAsideRef.current?.focus()
+    } else if (activeOverlayPane === 'right' && previousPane !== 'right') {
+      rightAsideRef.current?.focus()
+    } else if (activeOverlayPane === null && previousPane !== null && isOverlay) {
+      if (layout.focusRestoreTarget === 'left-toggle') {
+        leftToggleRef.current?.focus()
+      } else if (layout.focusRestoreTarget === 'right-toggle') {
+        rightToggleRef.current?.focus()
+      }
+    }
+  }, [activeOverlayPane, isOverlay, layout.focusRestoreTarget])
+
+  function handleLeftRailClick(event: MouseEvent<HTMLElement>) {
+    if (!isOverlay || !layout.leftOpen) {
+      return
+    }
+
+    const target = event.target
+
+    if (target instanceof Element && target.closest('a[href]')) {
+      dispatch({ type: 'dismissOverlay' })
+    }
+  }
+
   const isDragging = layout.draggingPane !== null
   const paneTransitionClass = isDragging
     ? 'transition-none'
@@ -76,14 +168,44 @@ export function WorkspaceShell({
         isDragging ? 'select-none' : ''
       }`}
     >
+      {isOverlay && (
+        <div
+          data-testid="workspace-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => dispatch({ type: 'dismissOverlay' })}
+          className={`fixed inset-0 z-40 bg-[#0F1E2E]/30 transition-opacity ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:duration-150 print:hidden ${
+            layout.showBackdrop
+              ? 'opacity-100 duration-300'
+              : 'pointer-events-none opacity-0 duration-200'
+          }`}
+        />
+      )}
+
       <aside
+        ref={leftAsideRef}
         aria-label="Workspace navigation"
-        style={{ width: `${leftRenderedWidth}px` }}
-        className={`flex h-full shrink-0 flex-col overflow-hidden bg-[#EFF4F8] print:hidden ${paneTransitionClass} ${
-          layout.leftOpen ? 'border-r border-[#D6E0EA]' : 'border-r-0'
-        }`}
+        role={isOverlay && layout.leftOpen ? 'dialog' : undefined}
+        aria-modal={isOverlay && layout.leftOpen ? true : undefined}
+        aria-hidden={!layout.leftOpen ? true : undefined}
+        inert={!layout.leftOpen}
+        tabIndex={isOverlay && layout.leftOpen ? -1 : undefined}
+        onClick={handleLeftRailClick}
+        style={
+          isOverlay
+            ? { width: `${layout.leftWidth}px`, maxWidth: '100vw' }
+            : { width: `${leftRenderedWidth}px` }
+        }
+        className={asideClassName({
+          side: 'left',
+          isOverlay,
+          isOpen: layout.leftOpen,
+          paneTransitionClass,
+        })}
       >
-        <div className="flex h-full flex-col" style={{ width: `${layout.leftWidth}px` }}>
+        <div
+          className="flex h-full w-full flex-col"
+          style={isOverlay ? undefined : { width: `${layout.leftWidth}px` }}
+        >
           {leftRail}
         </div>
       </aside>
@@ -103,9 +225,10 @@ export function WorkspaceShell({
       )}
 
       <main className="@container/main flex min-w-0 flex-1 flex-col bg-white">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E6EDF4] px-4 print:hidden">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#E6EDF4] px-3 sm:gap-3 sm:px-4 print:hidden">
           {!layout.leftOpen && (
             <Button
+              ref={leftToggleRef}
               variant="ghost"
               size="icon-sm"
               onClick={() => dispatch({ type: 'setPaneOpen', pane: 'left', open: true })}
@@ -147,6 +270,7 @@ export function WorkspaceShell({
 
           {!layout.rightOpen && (
             <Button
+              ref={rightToggleRef}
               variant="outline"
               size="sm"
               onClick={() => dispatch({ type: 'setPaneOpen', pane: 'right', open: true })}
@@ -177,13 +301,29 @@ export function WorkspaceShell({
       )}
 
       <aside
+        ref={rightAsideRef}
         aria-label="AI Chat assistant"
-        style={{ width: `${rightRenderedWidth}px` }}
-        className={`flex h-full shrink-0 flex-col overflow-hidden bg-white print:hidden ${paneTransitionClass} ${
-          layout.rightOpen ? 'border-l border-[#D6E0EA]' : 'border-l-0'
-        }`}
+        role={isOverlay && layout.rightOpen ? 'dialog' : undefined}
+        aria-modal={isOverlay && layout.rightOpen ? true : undefined}
+        aria-hidden={!layout.rightOpen ? true : undefined}
+        inert={!layout.rightOpen}
+        tabIndex={isOverlay && layout.rightOpen ? -1 : undefined}
+        style={
+          isOverlay
+            ? { width: `${layout.rightWidth}px`, maxWidth: '100vw' }
+            : { width: `${rightRenderedWidth}px` }
+        }
+        className={asideClassName({
+          side: 'right',
+          isOverlay,
+          isOpen: layout.rightOpen,
+          paneTransitionClass,
+        })}
       >
-        <div className="flex h-full flex-col" style={{ width: `${layout.rightWidth}px` }}>
+        <div
+          className="flex h-full w-full flex-col"
+          style={isOverlay ? undefined : { width: `${layout.rightWidth}px` }}
+        >
           {rightPane}
         </div>
       </aside>
