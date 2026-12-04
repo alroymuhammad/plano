@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { normalizeToolResultOutput, toolResultContentToText } from '@anvia/core/tool'
-import { isMcpTool } from '@anvia/mcp'
+import { isMcpTool, type McpCustomTransport } from '@anvia/mcp'
 import { createFakeMcpTransport, restoreEnv, TAVILY_REMOTE_TOOLS } from '../test-helpers'
 import { createChatTools } from '../tools/tools'
 import { connectTavilyMcp, TAVILY_MCP_MAX_CALLS } from './tavily'
@@ -67,15 +67,58 @@ describe('connectTavilyMcp', () => {
     assert.equal(fake.isClosed(), true)
   })
 
-  it('surfaces a clean error when the MCP connection fails', async () => {
+  it('surfaces the cause chain when the MCP connection fails', async () => {
     const fake = createFakeMcpTransport({
-      failOnStart: new Error('ECONNREFUSED'),
+      failOnStart: new Error('fetch failed', {
+        cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+      }),
     })
 
     await assert.rejects(
       () => connectTavilyMcp({ transport: fake.transport }),
-      /Failed to connect to Tavily MCP:.*ECONNREFUSED/,
+      /Failed to connect to Tavily MCP: fetch failed <- connect ECONNREFUSED \(ECONNREFUSED\)/,
     )
+  })
+
+  it('retries once on a network failure', async () => {
+    const fake = createFakeMcpTransport({ tools: TAVILY_REMOTE_TOOLS })
+    let starts = 0
+    const flaky: McpCustomTransport = {
+      type: 'custom',
+      create: (createOptions) => {
+        starts++
+
+        if (starts === 1) {
+          return createFakeMcpTransport({
+            failOnStart: new Error('fetch failed', {
+              cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }),
+            }),
+          }).transport.create(createOptions)
+        }
+
+        return fake.transport.create(createOptions)
+      },
+    }
+
+    const connection = await connectTavilyMcp({ transport: flaky })
+    await connection.close()
+
+    assert.equal(starts, 2)
+  })
+
+  it('does not retry an auth failure', async () => {
+    let starts = 0
+    const failing = createFakeMcpTransport({ failOnStart: new Error('HTTP 401 Unauthorized') })
+    const counted: McpCustomTransport = {
+      type: 'custom',
+      create: (createOptions) => {
+        starts++
+        return failing.transport.create(createOptions)
+      },
+    }
+
+    await assert.rejects(() => connectTavilyMcp({ transport: counted }), /401/)
+    assert.equal(starts, 1)
   })
 
   it('caps total MCP tool calls at 6 across search and extract without invoking the remote server after the cap', async () => {
