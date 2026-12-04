@@ -246,7 +246,7 @@ export function WorkspaceShell({
               </span>
               <span
                 aria-live="polite"
-                className={`shrink-0 whitespace-nowrap text-xs ${
+                className={`shrink-0 whitespace-nowrap text-xs 2xl:text-[13px] ${
                   header.status === 'error' ? 'text-[#B42318]' : 'text-[#8A9BAE]'
                 }`}
               >

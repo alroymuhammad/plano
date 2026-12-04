@@ -174,7 +174,7 @@ export function DocumentsPanel({
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3]"
+          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3] 2xl:text-[15px]"
         >
           <ChevronLeft className="size-4 text-[#5E7287]" />
           Documents
@@ -216,7 +216,11 @@ export function DocumentsPanel({
             </div>
           )}
 
-          {notice && <p className="px-2.5 py-4 text-xs leading-relaxed text-[#5E7287]">{notice}</p>}
+          {notice && (
+            <p className="px-2.5 py-4 text-xs leading-relaxed text-[#5E7287] 2xl:text-[13px]">
+              {notice}
+            </p>
+          )}
 
           {!notice &&
             matches.map((document) => {
@@ -235,12 +239,12 @@ export function DocumentsPanel({
                   >
                     <Link to="/document/$documentId" params={{ documentId: document.id }}>
                       <span
-                        className="line-clamp-2 w-full min-w-0 text-sm font-medium wrap-anywhere"
+                        className="line-clamp-2 w-full min-w-0 text-sm font-medium wrap-anywhere 2xl:text-[15px]"
                         title={document.title}
                       >
                         {document.title}
                       </span>
-                      <span className="text-[11px] font-normal text-[#5E7287]">
+                      <span className="text-xs font-normal text-[#5E7287] 2xl:text-[13px]">
                         {formatUpdatedAt(document.updatedAt)}
                       </span>
                     </Link>

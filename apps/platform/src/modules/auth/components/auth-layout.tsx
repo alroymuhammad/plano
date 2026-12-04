@@ -169,7 +169,7 @@ export function AuthLayout({
               <CardAction>
                 <Badge
                   variant="secondary"
-                  className="rounded bg-[#E6F0FA] px-2 py-0.5 text-[11px] font-medium text-[#1B3B5C]"
+                  className="rounded bg-[#E6F0FA] px-2 py-0.5 text-xs font-medium text-[#1B3B5C]"
                 >
                   Verified
                 </Badge>

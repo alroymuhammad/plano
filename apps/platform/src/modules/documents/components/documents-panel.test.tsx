@@ -96,4 +96,19 @@ describe('DocumentsPanel list', () => {
     assert.ok(actionClasses.includes('top-1.5'))
     assert.ok(!actionClasses.includes('top-1/2'))
   })
+
+  it('enforces a 12px typography floor and 2xl wide-screen text scaling', () => {
+    const action = renderPanel('Zoning memo')
+    const row = action.closest('.group')
+    const titleSpan = screen.getByText('Zoning memo')
+    const timestampSpan = titleSpan.nextElementSibling
+    const backButton = screen.getByRole('button', { name: 'Documents' })
+
+    assert.ok(titleSpan.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.ok(backButton.className.split(/\s+/).includes('2xl:text-[15px]'))
+    assert.ok(timestampSpan?.className.split(/\s+/).includes('text-xs'))
+    assert.ok(timestampSpan?.className.split(/\s+/).includes('2xl:text-[13px]'))
+    assert.equal(row?.innerHTML.includes('text-[11px]'), false)
+    assert.equal(row?.innerHTML.includes('text-[10px]'), false)
+  })
 })

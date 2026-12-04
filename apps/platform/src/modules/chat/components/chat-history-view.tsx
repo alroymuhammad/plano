@@ -131,7 +131,7 @@ function InlineRenameRow({
         aria-label="Rename chat thread"
         className="h-8 border-[#CBD6E2] bg-white px-2 text-sm text-[#0F1E2E] focus-visible:border-[#1B3B5C] focus-visible:ring-[#1B3B5C]/15"
       />
-      {error && <p className="px-1 text-[11px] text-[#B42318]">{error}</p>}
+      {error && <p className="px-1 text-xs text-[#B42318]">{error}</p>}
     </form>
   )
 }
@@ -173,12 +173,12 @@ function HistoryRow({
         }`}
       >
         <span
-          className="line-clamp-2 w-full min-w-0 text-sm font-medium wrap-anywhere"
+          className="line-clamp-2 w-full min-w-0 text-sm font-medium wrap-anywhere 2xl:text-[15px]"
           title={thread.title}
         >
           {thread.title}
         </span>
-        <span className="text-[11px] font-normal text-[#5E7287]">
+        <span className="text-xs font-normal text-[#5E7287] 2xl:text-[13px]">
           {formatUpdatedAt(thread.updatedAt)}
         </span>
       </Button>
@@ -286,7 +286,7 @@ export function ChatHistoryView({
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3]"
+          className="h-8 gap-1 px-1.5 text-sm font-semibold text-[#0F1E2E] hover:bg-[#E2EBF3] 2xl:text-[15px]"
         >
           <ChevronLeft className="size-4 text-[#5E7287]" />
           Chat History

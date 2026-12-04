@@ -44,11 +44,13 @@ export function AccountMenu({
           className="h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 text-left text-[#0F1E2E] transition-[background-color,transform] duration-[150ms] ease-out hover:bg-[#E2EBF3] active:scale-[0.98] motion-reduce:active:scale-100"
         >
           <Avatar size="sm" className="shrink-0">
-            <AvatarFallback className="bg-[#1B3B5C] text-[11px] font-semibold text-white">
+            <AvatarFallback className="bg-[#1B3B5C] text-xs font-semibold text-white">
               {accountInitial}
             </AvatarFallback>
           </Avatar>
-          <span className="truncate text-sm font-medium text-[#0F1E2E]">{accountLabel}</span>
+          <span className="truncate text-sm font-medium text-[#0F1E2E] 2xl:text-[15px]">
+            {accountLabel}
+          </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60 border-[#D6E0EA] bg-white">

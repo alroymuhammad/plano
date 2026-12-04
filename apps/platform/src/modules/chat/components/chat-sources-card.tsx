@@ -31,20 +31,20 @@ function LibraryCitationItem({ source }: { source: LibraryChatSource }) {
           )}
           <span className="min-w-0 break-words">{source.documentTitle}</span>
         </span>
-        <span className="shrink-0 rounded bg-[#E8F0F8] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[#1B3B5C]">
+        <span className="shrink-0 rounded bg-[#E8F0F8] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[#1B3B5C]">
           {formatPageSpan(source.pageStart, source.pageEnd)}
         </span>
       </div>
       {source.heading && (
-        <p className="mt-0.5 truncate text-[11px] text-[#6B7E93]" title={source.heading}>
+        <p className="mt-0.5 truncate text-xs text-[#6B7E93]" title={source.heading}>
           {source.heading}
         </p>
       )}
       <blockquote
         className={
           expanded
-            ? 'mt-1.5 border-l-2 border-[#CBD6E2] pl-2 text-[11px] leading-relaxed whitespace-pre-wrap break-words text-[#465A70]'
-            : 'mt-1.5 line-clamp-2 border-l-2 border-[#CBD6E2] pl-2 text-[11px] leading-relaxed break-words text-[#465A70]'
+            ? 'mt-1.5 border-l-2 border-[#CBD6E2] pl-2 text-xs leading-relaxed whitespace-pre-wrap break-words text-[#465A70]'
+            : 'mt-1.5 line-clamp-2 border-l-2 border-[#CBD6E2] pl-2 text-xs leading-relaxed break-words text-[#465A70]'
         }
       >
         {source.quote}
@@ -55,7 +55,7 @@ function LibraryCitationItem({ source }: { source: LibraryChatSource }) {
         size="xs"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
-        className="mt-1 h-auto p-0 text-[11px] font-medium text-[#1B3B5C]"
+        className="mt-1 h-auto p-0 text-xs font-medium text-[#1B3B5C]"
       >
         {expanded ? 'Hide quote' : 'Show quote'}
       </Button>
@@ -76,10 +76,10 @@ function WebSourceItem({ source }: { source: WebChatSource }) {
           <span className="min-w-0 break-words">{source.title}</span>
           <ExternalLink className="mt-0.5 size-3 shrink-0 text-[#5E7287]" />
         </span>
-        <span className="truncate text-[11px] text-[#6B7E93]">{hostnameOf(source.url)}</span>
+        <span className="truncate text-xs text-[#6B7E93]">{hostnameOf(source.url)}</span>
       </a>
       {source.snippet && (
-        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#54677B]">
+        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#54677B]">
           {source.snippet}
         </p>
       )}
@@ -112,7 +112,7 @@ export function ChatSourcesCard({ sources }: { sources: ChatSource[] }) {
           {librarySources.length > 0 && (
             <div className="flex flex-col gap-1.5">
               {hasBoth && (
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7E93]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7E93]">
                   Library
                 </span>
               )}
@@ -135,7 +135,7 @@ export function ChatSourcesCard({ sources }: { sources: ChatSource[] }) {
               }
             >
               {hasBoth && (
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7E93]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7E93]">
                   Web
                 </span>
               )}
