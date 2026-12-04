@@ -19,6 +19,7 @@ import { useState } from 'react'
 
 export type AuthLayoutProps = {
   mode: 'signin' | 'signup'
+  signUpEnabled?: boolean
   title: string
   description: string
   badge: string
@@ -108,8 +109,16 @@ export function PasswordInput({
   )
 }
 
-export function AuthLayout({ mode, title, description, badge, children }: AuthLayoutProps) {
+export function AuthLayout({
+  mode,
+  signUpEnabled = true,
+  title,
+  description,
+  badge,
+  children,
+}: AuthLayoutProps) {
   const isSignUp = mode === 'signup'
+  const showFooterLink = signUpEnabled
 
   return (
     <div className="grid h-dvh w-screen overflow-hidden bg-white text-[#0F1E2E] lg:grid-cols-[1.08fr_1fr]">
@@ -210,16 +219,18 @@ export function AuthLayout({ mode, title, description, badge, children }: AuthLa
 
           {children}
 
-          <p className="mt-5 text-sm text-[#54677B]">
-            {isSignUp ? 'Already have an account? ' : 'Need an account? '}
-            <Link
-              to={isSignUp ? '/signin' : '/signup'}
-              search
-              className="font-medium text-[#1B3B5C] underline underline-offset-4 hover:text-[#142D47]"
-            >
-              {isSignUp ? 'Sign in' : 'Sign up'}
-            </Link>
-          </p>
+          {showFooterLink && (
+            <p className="mt-5 text-sm text-[#54677B]">
+              {isSignUp ? 'Already have an account? ' : 'Need an account? '}
+              <Link
+                to={isSignUp ? '/signin' : '/signup'}
+                search
+                className="font-medium text-[#1B3B5C] underline underline-offset-4 hover:text-[#142D47]"
+              >
+                {isSignUp ? 'Sign in' : 'Sign up'}
+              </Link>
+            </p>
+          )}
         </div>
 
         <div aria-hidden="true" className="h-4" />

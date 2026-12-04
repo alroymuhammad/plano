@@ -12,7 +12,7 @@ import { createMemoryStore } from '@plano/db'
 import { createLens } from '@plano/observability'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { auth, db } from './auth'
+import { auth, createAuthRouter, db, signUpDisabled } from './auth'
 import { createFileStoreFromEnv } from './lib/file-store'
 import { createChatRouter } from './modules/chat/router'
 import { createDocumentsRouter } from './modules/documents/router'
@@ -58,7 +58,7 @@ app.onError((error, c) => {
 
 app.get('/', (c) => c.text('ok'))
 
-app.on(['GET', 'POST'], '/auth/*', (c) => auth.handler(c.req.raw))
+app.route('/auth', createAuthRouter({ auth, disableSignUp: signUpDisabled }))
 
 const routes = app
   .route('/documents', createDocumentsRouter({ db, getSession }))

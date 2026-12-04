@@ -6,6 +6,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { AuthLayout, PasswordInput } from '../../modules/auth/components/auth-layout'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
+import { useAuthConfig } from '../../modules/auth/hooks/use-auth-config'
 import { AUTH_NOTICES } from '../../modules/auth/notices'
 
 export const Route = createFileRoute('/_auth/signin')({
@@ -14,6 +15,7 @@ export const Route = createFileRoute('/_auth/signin')({
 
 function SignIn() {
   const auth = useAuth()
+  const { signUpEnabled } = useAuthConfig()
   const { notice } = Route.useSearch()
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
@@ -44,6 +46,7 @@ function SignIn() {
   return (
     <AuthLayout
       mode="signin"
+      signUpEnabled={signUpEnabled}
       badge="Analyst access"
       title="Sign in to Plano"
       description="Enter your email and password to access your cases."

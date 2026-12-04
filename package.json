@@ -7,6 +7,8 @@
     "db:generate": "pnpm --filter @plano/db generate",
     "db:migrate": "pnpm --filter @plano/db migrate",
     "db:studio": "pnpm --filter @plano/db studio",
+    "user:create": "pnpm --filter api user:create",
+    "user:delete": "pnpm --filter api user:delete",
     "eval:find-docs": "pnpm --filter @plano/agents eval",
     "eval:chat": "pnpm --filter @plano/agents eval:chat",
     "lens:up": "docker compose -f lens/docker-compose.yml up -d",

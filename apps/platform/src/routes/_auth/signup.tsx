@@ -1,11 +1,9 @@
-import { Alert, AlertDescription } from '@plano/ui/components/alert'
-import { Button } from '@plano/ui/components/button'
-import { Field, FieldGroup, FieldLabel } from '@plano/ui/components/field'
-import { Input } from '@plano/ui/components/input'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
-import { AuthLayout, PasswordInput } from '../../modules/auth/components/auth-layout'
+import { AuthLayout } from '../../modules/auth/components/auth-layout'
+import { SignUpContent } from '../../modules/auth/components/sign-up-content'
 import { useAuth } from '../../modules/auth/hooks/use-auth'
+import { useAuthConfig } from '../../modules/auth/hooks/use-auth-config'
 
 export const Route = createFileRoute('/_auth/signup')({
   component: SignUp,
@@ -13,6 +11,7 @@ export const Route = createFileRoute('/_auth/signup')({
 
 function SignUp() {
   const auth = useAuth()
+  const { status, signUpEnabled } = useAuthConfig()
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
 
@@ -43,71 +42,22 @@ function SignUp() {
   return (
     <AuthLayout
       mode="signup"
-      badge="New analyst registration"
-      title="Create an account"
-      description="Enter your details to open your planning research workspace."
+      signUpEnabled={signUpEnabled}
+      badge={signUpEnabled ? 'New analyst registration' : 'Invite-only access'}
+      title={signUpEnabled ? 'Create an account' : 'Registration disabled'}
+      description={
+        signUpEnabled
+          ? 'Enter your details to open your planning research workspace.'
+          : 'New accounts are provisioned by an administrator.'
+      }
     >
-      <form onSubmit={onSubmit}>
-        <FieldGroup className="gap-4">
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor="name" className="text-[#1E3145]">
-              Full name
-            </FieldLabel>
-            <Input
-              id="name"
-              name="name"
-              type="text"
-              autoComplete="name"
-              placeholder="e.g. Nadia Kusuma"
-              required
-              className="h-10 border-[#CBD6E2] bg-white px-3.5 text-sm text-[#0F1E2E] shadow-none placeholder:text-[#8A9BAE] focus-visible:border-[#1B3B5C] focus-visible:ring-[#1B3B5C]/15"
-            />
-          </Field>
-
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor="email" className="text-[#1E3145]">
-              Email address
-            </FieldLabel>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="analyst@institution.ac.id"
-              required
-              className="h-10 border-[#CBD6E2] bg-white px-3.5 text-sm text-[#0F1E2E] shadow-none placeholder:text-[#8A9BAE] focus-visible:border-[#1B3B5C] focus-visible:ring-[#1B3B5C]/15"
-            />
-          </Field>
-
-          <Field className="gap-1.5">
-            <FieldLabel htmlFor="password" className="text-[#1E3145]">
-              Password
-            </FieldLabel>
-            <PasswordInput
-              id="password"
-              name="password"
-              autoComplete="new-password"
-              placeholder="Enter your password"
-              minLength={8}
-              required
-            />
-          </Field>
-
-          {error && (
-            <Alert variant="destructive" className="border-red-200 bg-red-50 py-2.5 text-red-700">
-              <AlertDescription className="text-red-700">{error}</AlertDescription>
-            </Alert>
-          )}
-
-          <Button
-            type="submit"
-            disabled={pending}
-            className="mt-1 h-10 w-full bg-[#1B3B5C] text-white hover:bg-[#142D47]"
-          >
-            {pending ? 'Creating account…' : 'Create account'}
-          </Button>
-        </FieldGroup>
-      </form>
+      <SignUpContent
+        signUpEnabled={signUpEnabled}
+        loading={status === 'loading'}
+        pending={pending}
+        error={error}
+        onSubmit={onSubmit}
+      />
     </AuthLayout>
   )
 }
