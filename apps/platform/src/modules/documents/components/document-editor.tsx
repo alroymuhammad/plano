@@ -44,7 +44,7 @@ export function DocumentEditor({
       attributes: {
         'aria-label': 'Document content',
         class:
-          'min-h-[360px] flex-1 whitespace-pre-wrap font-normal text-[16px] leading-[1.75] tracking-normal text-[#0F1E2E] outline-none print:text-black [&>:first-child]:mt-0 [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:text-[22px] [&_h2]:font-semibold [&_h2]:leading-[1.3] [&_h2]:tracking-[-0.01em] [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-3 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-6',
+          'min-h-[360px] min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-normal text-[16px] leading-[1.75] tracking-normal text-[#0F1E2E] outline-none print:text-black [&>:first-child]:mt-0 [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:text-[22px] [&_h2]:font-semibold [&_h2]:leading-[1.3] [&_h2]:tracking-[-0.01em] [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-3 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-6',
       },
     },
     onUpdate: ({ editor }) => {
@@ -114,8 +114,8 @@ export function DocumentEditor({
   }, [editor, content])
 
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-col bg-white @min-[858px]/main:bg-[#F3F5F8] @min-[858px]/main:pt-10 print:min-h-0 print:bg-white print:pt-0">
-      <div className="flex w-full flex-1 flex-col bg-white px-6 py-6 @min-[858px]/main:mx-auto @min-[858px]/main:max-w-[794px] @min-[858px]/main:min-h-[1123px] @min-[858px]/main:flex-none @min-[858px]/main:rounded-[2px] @min-[858px]/main:px-[76px] @min-[858px]/main:py-[76px] @min-[858px]/main:shadow-[0_1px_2px_rgba(15,30,46,0.04),0_8px_24px_rgba(15,30,46,0.06)] @min-[858px]/main:ring-1 @min-[858px]/main:ring-[#E3E9EF] print:max-w-none print:min-h-0 print:p-0 print:shadow-none print:ring-0">
+    <div className="flex min-h-[calc(100dvh-3rem)] min-w-0 flex-col bg-white @min-[858px]/main:bg-[#F3F5F8] @min-[858px]/main:pt-10 print:min-h-0 print:bg-white print:pt-0">
+      <div className="flex w-full min-w-0 flex-1 flex-col bg-white px-6 py-6 @min-[858px]/main:mx-auto @min-[858px]/main:max-w-[794px] @min-[858px]/main:min-h-[1123px] @min-[858px]/main:flex-none @min-[858px]/main:rounded-[2px] @min-[858px]/main:px-[76px] @min-[858px]/main:py-[76px] @min-[858px]/main:shadow-[0_1px_2px_rgba(15,30,46,0.04),0_8px_24px_rgba(15,30,46,0.06)] @min-[858px]/main:ring-1 @min-[858px]/main:ring-[#E3E9EF] print:max-w-none print:min-h-0 print:p-0 print:shadow-none print:ring-0">
         <textarea
           ref={titleRef}
           value={title}
@@ -147,19 +147,21 @@ export function DocumentEditor({
           {title || 'Untitled'}
         </p>
 
-        <div className="relative flex min-h-[360px] flex-1 flex-col print:min-h-0">
+        <div className="relative flex min-h-[360px] min-w-0 flex-1 flex-col print:min-h-0">
           {!content.trim() && (
             <p className="pointer-events-none absolute inset-x-0 top-0 text-[16px] leading-[1.75] text-[#5E7287] print:hidden">
               {PLACEHOLDER}
             </p>
           )}
-          <EditorContent editor={editor} className="flex flex-1 flex-col" />
+          <EditorContent editor={editor} className="flex min-w-0 flex-1 flex-col" />
         </div>
       </div>
 
       <footer className="flex w-full shrink-0 items-center justify-between px-6 pt-4 pb-6 text-xs text-[#5E7287] @min-[858px]/main:mx-auto @min-[858px]/main:max-w-[794px] @min-[858px]/main:px-1 @min-[858px]/main:pb-24 print:hidden">
         <span>{hint}</span>
-        <span>{words === 1 ? '1 word' : `${words} words`}</span>
+        <span className="tabular-nums">
+          {words === 1 ? '1 word' : `${words.toLocaleString()} words`}
+        </span>
       </footer>
     </div>
   )

@@ -468,3 +468,37 @@ describe('DocumentEditor page', () => {
     await waitFor(() => assert.equal(document.activeElement === content, true))
   })
 })
+
+describe('DocumentEditor overflow and word count', () => {
+  afterEach(cleanup)
+
+  it('wraps unbreakable URLs in editor prose and keeps min-w-0 along the flex chain', () => {
+    const longUrl =
+      'https://peraturan.bpk.go.id/Download/123456789/VeryLongUnbreakableRegulatoryDocumentFilenameWithoutAnySpacesOrHyphens.pdf'
+    renderEditor({ content: longUrl })
+
+    const content = screen.getByLabelText('Document content')
+    const contentClasses = content.className.split(/\s+/)
+    const editorHost = content.parentElement
+    const editorWrapper = editorHost?.parentElement
+    const sheet = editorWrapper?.parentElement
+    const desk = sheet?.parentElement
+
+    assert.ok(contentClasses.includes('wrap-anywhere'))
+    assert.ok(contentClasses.includes('min-w-0'))
+    assert.ok(editorHost?.className.split(/\s+/).includes('min-w-0'))
+    assert.ok(editorWrapper?.className.split(/\s+/).includes('min-w-0'))
+    assert.ok(sheet?.className.split(/\s+/).includes('min-w-0'))
+    assert.ok(desk?.className.split(/\s+/).includes('min-w-0'))
+  })
+
+  it('formats word counts with locale thousands separators and tabular-nums', () => {
+    const content = Array.from({ length: 1284 }, () => 'word').join(' ')
+
+    renderEditor({ content })
+
+    const wordCount = screen.getByText('1,284 words')
+
+    assert.ok(wordCount.className.split(/\s+/).includes('tabular-nums'))
+  })
+})

@@ -1,4 +1,3 @@
-import { Avatar, AvatarFallback } from '@plano/ui/components/avatar'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,14 +9,6 @@ import {
   AlertDialogTitle,
 } from '@plano/ui/components/alert-dialog'
 import { Button } from '@plano/ui/components/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@plano/ui/components/dropdown-menu'
 import { ScrollArea } from '@plano/ui/components/scroll-area'
 import { Separator } from '@plano/ui/components/separator'
 import type { Editor } from '@tiptap/react'
@@ -58,6 +49,7 @@ import {
   DocumentsSyncContext,
   useDocumentsList,
 } from '../../modules/documents/hooks/use-documents-list'
+import { AccountMenu } from './-account-menu'
 import { LandingPendingContext, useLandingFallback } from './-use-landing-fallback'
 import { useWorkspaceSignOut } from './-use-workspace-sign-out'
 import {
@@ -96,16 +88,6 @@ function matchesMinWidth(minWidth: number): boolean {
   }
 
   return window.matchMedia(`(min-width: ${minWidth}px)`).matches
-}
-
-function getEmailInitial(email: string): string {
-  const trimmed = email.trim()
-
-  if (!trimmed) {
-    return 'A'
-  }
-
-  return trimmed[0].toUpperCase()
 }
 
 const saveStatusLabels: Record<SaveStatus, string> = {
@@ -156,7 +138,6 @@ function AuthenticatedLayout() {
 
   const email = auth.user?.email ?? ''
   const name = auth.user?.name ?? ''
-  const emailInitial = getEmailInitial(email)
 
   return (
     <div className="flex h-dvh w-screen flex-row overflow-hidden bg-[#EFF4F8] text-[#0F1E2E] print:h-auto print:overflow-visible print:bg-white">
@@ -168,38 +149,12 @@ function AuthenticatedLayout() {
       >
         <div className="flex h-full w-64 flex-col">
           <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#D6E0EA] px-3">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 min-w-0 flex-1 justify-start gap-2 px-1.5 text-left text-[#0F1E2E] hover:bg-[#E2EBF3]"
-                >
-                  <Avatar size="sm" className="shrink-0">
-                    <AvatarFallback className="bg-[#1B3B5C] text-[11px] font-semibold text-white">
-                      {emailInitial}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="truncate text-sm font-medium text-[#0F1E2E]">{email}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-60 border-[#D6E0EA] bg-white">
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="truncate text-xs font-semibold text-[#0F1E2E]">{email}</span>
-                    {name && <span className="truncate text-xs text-[#5E7287]">{name}</span>}
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-[#E6EDF4]" />
-                <DropdownMenuItem
-                  disabled={workspaceSignOut.busy}
-                  onClick={() => void workspaceSignOut.requestSignOut()}
-                  className="cursor-pointer text-[#1E3145] focus:bg-[#EFF4F8] focus:text-[#0F1E2E]"
-                >
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <AccountMenu
+              email={email}
+              name={name}
+              signingOut={workspaceSignOut.busy}
+              onSignOut={() => void workspaceSignOut.requestSignOut()}
+            />
 
             <Button
               variant="ghost"
@@ -365,7 +320,7 @@ function AuthenticatedLayout() {
                 <DocumentFormatToolbar editor={editor} disabled={titleFocused} />
                 <Separator
                   orientation="vertical"
-                  className="mx-1 hidden h-5 bg-[#D6E0EA] md:block"
+                  className="mx-1 hidden h-5 bg-[#D6E0EA] @min-[640px]/main:block"
                 />
                 <DocumentExport title={header.title} editor={editor} />
               </>

@@ -93,4 +93,21 @@ describe('LibraryDocumentRow', () => {
     assert.ok(errorClasses.includes('wrap-anywhere'))
     assert.ok(errorClasses.includes('min-w-0'))
   })
+
+  it('formats page counts with locale thousands separators and tabular-nums', () => {
+    render(
+      <LibraryDocumentRow
+        document={{ ...document, pageCount: 1284 }}
+        onRename={mock.fn(async () => {})}
+        onRetry={mock.fn(async () => {})}
+        onFinishDelete={mock.fn(async () => {})}
+        onRequestDelete={mock.fn()}
+        onAddToChat={mock.fn()}
+      />,
+    )
+
+    const pageCount = screen.getByText('1,284 pages')
+
+    assert.ok(pageCount.className.split(/\s+/).includes('tabular-nums'))
+  })
 })

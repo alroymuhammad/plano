@@ -151,7 +151,8 @@ function LiveFormatControls({ editor, disabled }: { editor: Editor; disabled: bo
 
 /**
  * Formatting controls for the workspace top bar. Rendered in the same place before the editor exists,
- * disabled, so the bar does not shift when the editor mounts. Hidden below md; shortcuts still work there.
+ * disabled, so the bar does not shift when the editor mounts. Hidden below 640px of the main workspace container;
+ * shortcuts still work there.
  */
 export function DocumentFormatToolbar({
   editor,
@@ -164,7 +165,7 @@ export function DocumentFormatToolbar({
     <div
       role="toolbar"
       aria-label="Document formatting"
-      className="hidden items-center gap-1 md:flex"
+      className="hidden items-center gap-1 @min-[640px]/main:flex"
     >
       {editor ? (
         <LiveFormatControls editor={editor} disabled={disabled} />

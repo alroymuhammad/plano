@@ -238,8 +238,8 @@ export function LibraryDocumentRow({
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-5.5">
         <StatusBadge status={document.ingestStatus} />
         {document.ingestStatus === 'ready' && (
-          <span className="text-[11px] text-[#5E7287]">
-            {document.pageCount} {document.pageCount === 1 ? 'page' : 'pages'}
+          <span className="text-[11px] tabular-nums text-[#5E7287]">
+            {document.pageCount.toLocaleString()} {document.pageCount === 1 ? 'page' : 'pages'}
           </span>
         )}
         {document.ingestStatus === 'ready' && (
