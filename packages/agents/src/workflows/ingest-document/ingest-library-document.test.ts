@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { after, before, describe, it } from 'node:test'
 import { createDb, createLibraryStore, type Db, type LibraryStore } from '@plano/db'
+import type { FileStore } from '@plano/shared'
 import {
   fakeEmbeddingModel,
   fakeEnricher,
@@ -163,5 +164,50 @@ describe('ingestLibraryDocument', () => {
     await deleteLibraryPassages(passageIds, { collectionName })
 
     assert.equal((await pointsOf(id)).length, 0)
+  })
+
+  it('ingests a document from an r2:// URI via an injected FileStore without touching local disk', async () => {
+    const id = randomUUID()
+    const storageUri = `r2://plano-test/library/${id}.pdf`
+    const pdfBytes = textPdf([
+      ['Pasal 1', 'Ketentuan umum zonasi dari R2.'],
+      ['Pasal 2', 'Koefisien lantai bangunan paling tinggi 300 persen.'],
+    ])
+    const requestedUris: string[] = []
+    const fileStore: FileStore = {
+      put: async () => storageUri,
+      get: async (uri) => {
+        requestedUris.push(uri)
+
+        if (uri !== storageUri) {
+          throw new Error(`Unexpected URI: ${uri}`)
+        }
+
+        return new Uint8Array(pdfBytes.buffer, pdfBytes.byteOffset, pdfBytes.byteLength)
+      },
+      exists: async (uri) => uri === storageUri,
+      delete: async () => {},
+    }
+
+    await library.insertDocument({
+      id,
+      analystId,
+      title: 'Perda Uji R2',
+      type: 'Dokumen',
+      area: 'Kota Surabaya',
+      confirmed: true,
+      fileHash: id,
+      storageUri,
+      pageCount: 0,
+      ingestStatus: 'ingesting',
+    })
+
+    const result = await ingestLibraryDocument(id, { ...options(), embeddingModel, fileStore })
+
+    assert.deepEqual(requestedUris, [storageUri])
+    assert.equal((await rowOf(id))?.ingestStatus, 'ready')
+    assert.equal(result.pageCount, 2)
+    assert.ok(result.passageCount >= 2)
+    assert.equal((await pointsOf(id)).length, result.passageCount)
   })
 })

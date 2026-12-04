@@ -1,6 +1,7 @@
 export type {
   ChatSource,
   CitationMarker,
+  FileStore,
   LibrarySentence,
   LibraryChatSource,
   RetrievedLibrarySource,

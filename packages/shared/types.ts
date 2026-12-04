@@ -33,3 +33,10 @@ export type CitationMarker = {
 }
 
 export type ChatSource = WebChatSource | LibraryChatSource
+
+export type FileStore = {
+  put: (key: string, bytes: Uint8Array, contentType?: string) => Promise<string>
+  get: (uri: string) => Promise<Uint8Array>
+  exists: (uri: string) => Promise<boolean>
+  delete: (uri: string) => Promise<void>
+}

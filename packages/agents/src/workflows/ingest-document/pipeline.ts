@@ -65,11 +65,10 @@ async function processDocument(
 ) {
   throwIfAborted(abortSignal)
 
-  const pages = await extractPages(
-    await readFile(fileURLToPath(document.storageUri)),
-    options.ocrDataDir,
-    abortSignal,
-  )
+  const pdfBytes = options.fileStore
+    ? Buffer.from(await options.fileStore.get(document.storageUri))
+    : await readFile(fileURLToPath(document.storageUri))
+  const pages = await extractPages(pdfBytes, options.ocrDataDir, abortSignal)
   const drafts = chunkPages(document.title, pages)
   const passages = await enrichPassages(
     drafts,

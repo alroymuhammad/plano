@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import type { Db } from '@plano/db'
+import type { FileStore } from '@plano/shared'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
@@ -23,6 +24,7 @@ const MULTIPART_OVERHEAD_BYTES = 1024 * 1024
 export function createLibraryModule({
   db,
   getSession,
+  fileStore,
   storageDir,
   ingest,
   deletePassages,
@@ -31,7 +33,8 @@ export function createLibraryModule({
 }: {
   db: Db
   getSession: GetSession
-  storageDir: string
+  fileStore?: FileStore
+  storageDir?: string
   ingest: IngestLibraryDocument
   deletePassages: DeleteLibraryPassages
   updateDocumentTitle: UpdateLibraryDocumentTitle
@@ -39,6 +42,7 @@ export function createLibraryModule({
 }) {
   const service = createLibraryService({
     db,
+    fileStore,
     storageDir,
     ingest,
     deletePassages,

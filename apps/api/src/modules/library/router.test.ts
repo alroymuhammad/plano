@@ -7,6 +7,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { after, before, describe, it } from 'node:test'
 import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3'
+import {
   deleteLibraryPassages,
   ingestLibraryDocument,
   updateLibraryDocumentTitle,
@@ -15,6 +21,7 @@ import {
 import { createDb, createLibraryStore, LibraryTransitionError, schema } from '@plano/db'
 import { eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
+import { createR2FileStore, type R2S3Client } from '../../lib/file-store'
 import { createLibraryModule } from './router'
 
 type LibraryDocumentBody = {
@@ -1110,5 +1117,256 @@ describe('library module end-to-end with ingestLibraryDocument', () => {
     assert.equal(retryDelete.status, 200)
     assert.equal((await library.findPassageIds(documentId)).length, 0)
     assert.equal(existsSync(join(storageDir, `${documentId}.pdf`)), false)
+  })
+})
+
+function createInMemoryR2Client() {
+  const objects = new Map<string, Uint8Array>()
+
+  const client: R2S3Client = {
+    async send(command) {
+      if (command instanceof PutObjectCommand) {
+        const { Bucket, Key, Body } = command.input
+
+        if (!Bucket || !Key || !(Body instanceof Uint8Array)) {
+          throw new Error('Invalid PutObjectCommand input')
+        }
+
+        objects.set(`${Bucket}/${Key}`, new Uint8Array(Body))
+
+        return {}
+      }
+
+      if (command instanceof GetObjectCommand) {
+        const { Bucket, Key } = command.input
+        const entry = objects.get(`${Bucket}/${Key}`)
+
+        if (!entry) {
+          throw Object.assign(new Error('NoSuchKey'), {
+            name: 'NoSuchKey',
+            $metadata: { httpStatusCode: 404 },
+          })
+        }
+
+        return {
+          Body: {
+            transformToByteArray: async () => new Uint8Array(entry),
+          },
+        }
+      }
+
+      if (command instanceof HeadObjectCommand) {
+        const { Bucket, Key } = command.input
+
+        if (!objects.has(`${Bucket}/${Key}`)) {
+          throw Object.assign(new Error('NotFound'), {
+            name: 'NotFound',
+            $metadata: { httpStatusCode: 404 },
+          })
+        }
+
+        return {}
+      }
+
+      if (command instanceof DeleteObjectCommand) {
+        const { Bucket, Key } = command.input
+        objects.delete(`${Bucket}/${Key}`)
+
+        return {}
+      }
+
+      throw new Error('Unexpected S3 command')
+    },
+  }
+
+  return { client, objects }
+}
+
+describe('library router with R2 FileStore', () => {
+  const db = createDb(process.env.DATABASE_URL!)
+  const library = createLibraryStore(db)
+  const analystId = randomUUID()
+  const { client, objects } = createInMemoryR2Client()
+  const fileStore = createR2FileStore({ bucket: 'plano-r2-test', client })
+  const jobs = new Map<string, { finish: () => Promise<void>; fail: () => void }>()
+  let onDeletePassages: ((passageIds: string[]) => Promise<void>) | null = null
+  let app: Hono
+
+  async function waitFor(check: () => boolean | Promise<boolean>) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await check()) {
+        return
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+
+    assert.fail('condition not met in time')
+  }
+
+  function headers() {
+    return new Headers({ 'x-test-analyst': analystId })
+  }
+
+  async function uploadPdf(label: string) {
+    const body = new FormData()
+    body.append('files', pdf(label))
+    const response = await app.request('/library/upload', {
+      method: 'POST',
+      headers: headers(),
+      body,
+    })
+    assert.equal(response.status, 202)
+    const { results } = (await response.json()) as { results: UploadResultBody[] }
+
+    return results[0]
+  }
+
+  async function statusOf(documentId: string) {
+    const response = await app.request('/library', { headers: headers() })
+    const { documents } = (await response.json()) as { documents: LibraryDocumentBody[] }
+
+    return documents.find((item) => item.id === documentId)?.ingestStatus
+  }
+
+  before(async () => {
+    const libraryModule = createLibraryModule({
+      db,
+      fileStore,
+      ingest: (documentId, store, signal) =>
+        new Promise<void>((resolve, reject) => {
+          const onAbort = () => {
+            jobs.delete(documentId)
+            reject(new DOMException('Aborted (test)', 'AbortError'))
+          }
+
+          if (signal.aborted) {
+            onAbort()
+
+            return
+          }
+
+          signal.addEventListener('abort', onAbort, { once: true })
+          jobs.set(documentId, {
+            finish: async () => {
+              signal.removeEventListener('abort', onAbort)
+              await store.markIndexed(documentId)
+              resolve()
+            },
+            fail: () => {
+              signal.removeEventListener('abort', onAbort)
+              reject(new Error('Ingest failed (test)'))
+            },
+          })
+        }),
+      deletePassages: async (passageIds) => {
+        if (onDeletePassages) {
+          await onDeletePassages(passageIds)
+        }
+      },
+      updateDocumentTitle: async () => {},
+      getSession: async (requestHeaders) => {
+        const id = requestHeaders.get('x-test-analyst')
+
+        return id ? { user: { id } } : null
+      },
+    })
+    app = new Hono().route('/library', libraryModule.router)
+    await db
+      .insert(schema.user)
+      .values({ id: analystId, name: `Analyst ${analystId}`, email: `${analystId}@test.plano` })
+  })
+
+  after(async () => {
+    for (const job of jobs.values()) {
+      await job.finish()
+    }
+
+    await db.delete(schema.document).where(eq(schema.document.analystId, analystId))
+    await db.delete(schema.user).where(eq(schema.user.id, analystId))
+    await db.$client.end()
+  })
+
+  it('uploads to R2, retries when object exists, returns 409 when missing, and deletes in strict order', async () => {
+    const uploaded = await uploadPdf('r2-lifecycle')
+    assert.equal(uploaded.outcome, 'queued')
+    const id = uploaded.document.id
+    const r2Key = `plano-r2-test/library/${id}.pdf`
+
+    const [row] = await db
+      .select({ storageUri: schema.document.storageUri })
+      .from(schema.document)
+      .where(eq(schema.document.id, id))
+    assert.equal(row.storageUri, `r2://${r2Key}`)
+    assert.equal(objects.has(r2Key), true)
+
+    await waitFor(() => jobs.has(id))
+    jobs.get(id)!.fail()
+    jobs.delete(id)
+    await waitFor(async () => (await statusOf(id)) === 'failed')
+
+    const retryOk = await app.request(`/library/${id}/retry`, {
+      method: 'POST',
+      headers: headers(),
+    })
+    assert.equal(retryOk.status, 202)
+
+    await waitFor(() => jobs.has(id))
+    jobs.get(id)!.fail()
+    jobs.delete(id)
+    await waitFor(async () => (await statusOf(id)) === 'failed')
+
+    objects.delete(r2Key)
+    const retryMissing = await app.request(`/library/${id}/retry`, {
+      method: 'POST',
+      headers: headers(),
+    })
+    assert.equal(retryMissing.status, 409)
+    assert.equal(await statusOf(id), 'failed')
+
+    const reuploaded = await uploadPdf('r2-lifecycle')
+    assert.equal(reuploaded.outcome, 'queued')
+    assert.equal(objects.has(r2Key), true)
+
+    await waitFor(() => jobs.has(id))
+    await library.replaceDocumentContent({
+      documentId: id,
+      pages: [{ documentId: id, page: 1, text: 'Pasal 1', ocr: false }],
+      passages: [
+        {
+          id: `${id}:0`,
+          documentId: id,
+          index: 0,
+          heading: 'Pasal 1',
+          text: 'Ketentuan zonasi R2.',
+          pageStart: 1,
+          pageEnd: 1,
+        },
+      ],
+    })
+    await jobs.get(id)!.finish()
+    jobs.delete(id)
+    await waitFor(async () => (await statusOf(id)) === 'ready')
+
+    let rowAndObjectPresentDuringVectorDelete = false
+    onDeletePassages = async (passageIds) => {
+      assert.deepEqual(passageIds, [`${id}:0`])
+      rowAndObjectPresentDuringVectorDelete =
+        Boolean(await library.findDocument(id)) && objects.has(r2Key)
+    }
+
+    try {
+      const deleted = await app.request(`/library/${id}`, {
+        method: 'DELETE',
+        headers: headers(),
+      })
+      assert.equal(deleted.status, 200)
+    } finally {
+      onDeletePassages = null
+    }
+
+    assert.equal(rowAndObjectPresentDuringVectorDelete, true)
+    assert.equal(await library.findDocument(id), null)
+    assert.equal(objects.has(r2Key), false)
   })
 })

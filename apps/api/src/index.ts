@@ -13,6 +13,7 @@ import { createLens } from '@plano/observability'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { auth, db } from './auth'
+import { createFileStoreFromEnv } from './lib/file-store'
 import { createChatRouter } from './modules/chat/router'
 import { createDocumentsRouter } from './modules/documents/router'
 import { createFindDocumentsRouter } from './modules/find-documents/router'
@@ -21,14 +22,16 @@ import { createLibraryModule } from './modules/library/router'
 const { observability, pipelineObservability } = createLens()
 const getSession = (headers: Headers) => auth.api.getSession({ headers })
 const libraryStorageDir = fileURLToPath(new URL('../data/library', import.meta.url))
+const fileStore = createFileStoreFromEnv({ storageDir: libraryStorageDir })
 const ocrDataDir = fileURLToPath(new URL('../data/tessdata', import.meta.url))
 const libraryModule = createLibraryModule({
   db,
   getSession,
-  storageDir: libraryStorageDir,
+  fileStore,
   ingest: (documentId, library, signal) =>
     ingestLibraryDocument(documentId, {
       library,
+      fileStore,
       ocrDataDir,
       signal,
       observability: pipelineObservability,

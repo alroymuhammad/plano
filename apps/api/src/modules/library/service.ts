@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { access, mkdir, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createLibraryStore, type Db, type LibraryStore } from '@plano/db'
+import type { FileStore } from '@plano/shared'
+import { createLocalFileStore } from '../../lib/file-store'
 import {
   DELETE_INTERRUPTED_ERROR,
   FAILED_INGEST_ERROR,
@@ -163,8 +162,21 @@ function withoutStorage(document: LibraryDocument & { indexedAt?: unknown; stora
   return rest
 }
 
+function resolveFileStore(fileStore: FileStore | undefined, storageDir: string | undefined) {
+  if (fileStore) {
+    return fileStore
+  }
+
+  if (storageDir) {
+    return createLocalFileStore(storageDir)
+  }
+
+  throw new Error('createLibraryService requires either fileStore or storageDir')
+}
+
 export function createLibraryService({
   db,
+  fileStore,
   storageDir,
   ingest,
   deletePassages,
@@ -172,12 +184,14 @@ export function createLibraryService({
   ingestionTimeoutMs,
 }: {
   db: Db
-  storageDir: string
+  fileStore?: FileStore
+  storageDir?: string
   ingest: IngestLibraryDocument
   deletePassages: DeleteLibraryPassages
   updateDocumentTitle: UpdateLibraryDocumentTitle
   ingestionTimeoutMs?: number
 }) {
+  const store = resolveFileStore(fileStore, storageDir)
   const library = createLibraryStore(db)
   const runner = createIngestionRunner({ library, ingest, timeoutMs: ingestionTimeoutMs })
   const removals = new Map<string, Promise<RemoveResult>>()
@@ -203,7 +217,7 @@ export function createLibraryService({
       return current ? { outcome: 'duplicate', document: withoutStorage(current) } : null
     }
 
-    await writeFile(fileURLToPath(existing.storageUri), bytes)
+    await store.put(`${existing.id}.pdf`, bytes, 'application/pdf')
     const claimed = await library.claimFailedForIngest(existing.id)
 
     if (claimed) {
@@ -219,8 +233,6 @@ export function createLibraryService({
 
   async function upload(analystId: string, files: File[]): Promise<UploadResult[]> {
     const results: UploadResult[] = []
-
-    await mkdir(storageDir, { recursive: true })
 
     for (const file of files) {
       const fileName = file.name
@@ -256,8 +268,7 @@ export function createLibraryService({
       }
 
       const id = randomUUID()
-      const storedPath = join(storageDir, `${id}.pdf`)
-      await writeFile(storedPath, bytes)
+      const storageUri = await store.put(`${id}.pdf`, bytes, 'application/pdf')
 
       const inserted = await library
         .insertDocumentWithinQuota(
@@ -269,14 +280,14 @@ export function createLibraryService({
             area: DEFAULT_AREA,
             confirmed: true,
             fileHash,
-            storageUri: pathToFileURL(storedPath).href,
+            storageUri,
             pageCount: 0,
             ingestStatus: 'ingesting',
           },
           MAX_LIBRARY_DOCUMENTS,
         )
         .catch(async (error: unknown) => {
-          await rm(storedPath, { force: true })
+          await store.delete(storageUri).catch(() => {})
           throw error
         })
 
@@ -286,7 +297,7 @@ export function createLibraryService({
         continue
       }
 
-      await rm(storedPath, { force: true })
+      await store.delete(storageUri).catch(() => {})
 
       if (inserted.status === 'duplicate') {
         results.push({ fileName, outcome: 'duplicate', document: inserted.document })
@@ -354,10 +365,7 @@ export function createLibraryService({
       return { status: 'conflict' }
     }
 
-    const fileExists = await access(fileURLToPath(existing.storageUri)).then(
-      () => true,
-      () => false,
-    )
+    const fileExists = await store.exists(existing.storageUri)
 
     if (!fileExists) {
       return { status: 'missing_file' }
@@ -397,7 +405,7 @@ export function createLibraryService({
     }
 
     await library.deleteDocument(documentId)
-    await rm(fileURLToPath(storageUri), { force: true }).catch(() => {})
+    await store.delete(storageUri).catch(() => {})
 
     return { status: 'deleted' }
   }

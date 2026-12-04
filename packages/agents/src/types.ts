@@ -5,7 +5,7 @@ import type { AgentObservabilityOptions } from '@anvia/core/observability'
 import type { PipelineObservabilityOptions } from '@anvia/core/pipeline'
 import type { McpClientTransport } from '@anvia/mcp'
 import type { LibraryStore } from '@plano/db'
-import type { LibrarySentence } from '@plano/shared'
+import type { FileStore, LibrarySentence } from '@plano/shared'
 import { z } from 'zod'
 import type { PASSAGE_TOPICS } from './workflows/ingest-document/constants'
 
@@ -167,7 +167,12 @@ export type IngestDocumentOptions = {
   signal?: AbortSignal
 }
 
-export type IngestLibraryDocumentOptions = Omit<IngestDocumentOptions, 'analystId' | 'storageDir'>
+export type IngestLibraryDocumentOptions = Omit<
+  IngestDocumentOptions,
+  'analystId' | 'storageDir'
+> & {
+  fileStore?: FileStore
+}
 
 export type IngestLibraryDocumentResult = {
   documentId: string
