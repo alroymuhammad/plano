@@ -1,6 +1,6 @@
 # 0047 — Tavily Remote MCP for Find Documents clarification
 
-Status: accepted (amends 0029)
+Status: accepted (amends 0029; call budget amended by 0061)
 Date: 2026-12-02
 
 ## Context

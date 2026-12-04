@@ -6,6 +6,7 @@ import { searchWebWithSources } from '../../tools/web-search/service'
 import { z } from 'zod'
 import {
   type DocumentsResult,
+  DocumentSelectionSchema,
   DocumentsResultSchema,
   FindDocumentsInputSchema,
   type FindDocumentsOptions,
@@ -14,12 +15,14 @@ import {
   ScopeSchema,
 } from '../../types'
 import { getModel } from '../../utils/model'
+import { formatEvidence, readDocument } from './extract'
 import {
   ANSWER_INSTRUCTIONS,
   CLARIFY_INSTRUCTIONS,
   MAX_RULES,
   PLAN_INSTRUCTIONS,
   SCOPE_INSTRUCTIONS,
+  SELECT_INSTRUCTIONS,
 } from './instructions'
 
 function ruleName(rule: RulePlan['rules'][number]) {
@@ -139,7 +142,7 @@ function createSearchPipeline(options: FindDocumentsOptions) {
       run: ({ input }) => {
         options.onStage?.('queries')
 
-        const queries = input.plan.rules.map(ruleName)
+        const queries = input.plan.rules.map((rule) => `${ruleName(rule)} pdf`)
 
         return { ...input, queries }
       },
@@ -163,7 +166,7 @@ function createSearchPipeline(options: FindDocumentsOptions) {
       },
     })
     .step({
-      id: 'answer',
+      id: 'select',
       run: async ({ input, abortSignal }) => {
         options.onStage?.('answer')
 
@@ -171,6 +174,36 @@ function createSearchPipeline(options: FindDocumentsOptions) {
           model: getModel(),
           abortSignal,
           prompt: `Request: ${input.request}\n\nPlan:\n${JSON.stringify(input.plan, null, 2)}\n\nSearch results per rule:\n${input.found}`,
+          instructions: SELECT_INSTRUCTIONS,
+          outputSchema: DocumentSelectionSchema,
+        })
+
+        return { request: input.request, levels: input.plan.levels, selection: result.output }
+      },
+    })
+    .step({
+      id: 'extract',
+      run: async ({ input, abortSignal }) => {
+        const evidence = await Promise.all(
+          input.selection.documents.map((doc) => readDocument(doc)),
+        )
+        abortSignal?.throwIfAborted()
+
+        return {
+          request: input.request,
+          levels: input.levels,
+          notFound: input.selection.notFound,
+          evidence,
+        }
+      },
+    })
+    .step({
+      id: 'answer',
+      run: async ({ input, abortSignal }) => {
+        const result = await generateCompletion({
+          model: getModel(),
+          abortSignal,
+          prompt: `Request: ${input.request}\n\nLevels from the plan:\n${JSON.stringify(input.levels, null, 2)}\n\nNot found so far:\n${JSON.stringify(input.notFound)}\n\nSelected documents and the text read from them:\n${formatEvidence(input.evidence)}`,
           instructions: ANSWER_INSTRUCTIONS,
           outputSchema: DocumentsResultSchema.omit({ status: true, message: true }),
         })

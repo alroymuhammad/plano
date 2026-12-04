@@ -1,6 +1,8 @@
 import { defineEvalSuite, runEvalCli } from '@anvia/core/evals'
 import type { PipelineObservabilityOptions } from '@anvia/core/pipeline'
 import { createLens } from '@plano/observability'
+import type { DocumentEvidence } from '../../types'
+import { formatEvidence } from '../../workflows/find-documents/extract'
 import { createFindDocumentsPipeline } from '../../workflows/find-documents/pipeline'
 import { cases, type FindDocumentsRun } from './cases'
 import { deterministicMetrics } from './deterministic'
@@ -57,11 +59,13 @@ async function runFindDocuments(prompt: string, signal?: AbortSignal): Promise<F
   }
 
   const search = stages.search as { found?: string } | undefined
+  const extract = stages.extract as { evidence?: DocumentEvidence[] } | undefined
 
   return {
     error,
     output,
     found: search?.found ?? '',
+    evidence: extract?.evidence ? formatEvidence(extract.evidence) : '',
     trace,
   }
 }

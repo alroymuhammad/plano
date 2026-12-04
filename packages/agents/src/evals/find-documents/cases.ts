@@ -16,6 +16,7 @@ export type FindDocumentsRun = {
   error: string | null
   output: DocumentsResult | null
   found: string
+  evidence: string
   trace?: EvalTraceRef
 }
 

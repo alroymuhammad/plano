@@ -1,6 +1,6 @@
 # 0010 — Find Documents scope gate and needed levels
 
-Status: accepted
+Status: accepted (needed levels amended by 0025)
 Date: 2026-11-24
 
 ## Problem

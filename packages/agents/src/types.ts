@@ -117,6 +117,11 @@ export const RulePlanSchema = z.object({
       number: z.string().nullable(),
       year: z.string().nullable(),
       subject: z.string().describe('What the rule is about, in a few words'),
+      topic: z
+        .string()
+        .describe(
+          'What this request needs from the rule, as a short Indonesian search phrase built from the request, for example "garis sempadan bangunan rumah tinggal"',
+        ),
     }),
   ),
 })
@@ -140,6 +145,23 @@ export const DocumentsResultSchema = z.object({
 })
 
 export type DocumentsResult = z.infer<typeof DocumentsResultSchema>
+
+export const DocumentSelectionSchema = z.object({
+  notFound: DocumentsResultSchema.shape.notFound,
+  documents: z.array(
+    DocumentsResultSchema.shape.documents.element
+      .omit({ relevance: true })
+      .extend({ topic: z.string().describe("The planned rule's topic, copied exactly") }),
+  ),
+})
+
+export type SelectedDocument = z.infer<typeof DocumentSelectionSchema>['documents'][number]
+
+export type DocumentEvidence = SelectedDocument & {
+  read: 'full_text' | 'detail_page' | 'unreadable'
+  readUrl: string | null
+  passages: string
+}
 
 const DocumentStatusSchema = z.enum(['active', 'superseded', 'revoked'])
 

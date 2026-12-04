@@ -73,3 +73,11 @@ export async function searchWebWithSources(
 ): Promise<WebSearchResult> {
   return toWebSearchResult(await fetchWebResults(query), refs)
 }
+
+export const EXTRACT_CHUNKS_PER_SOURCE = 3
+
+export type ExtractResponse = { results: { url: string; rawContent: string }[] }
+
+export function extractPassages(urls: string[], query: string): Promise<ExtractResponse> {
+  return getClient().extract(urls, { query, chunksPerSource: EXTRACT_CHUNKS_PER_SOURCE })
+}

@@ -1,6 +1,6 @@
 # 0009 — Find Documents by Jurisdiction Level
 
-Status: accepted
+Status: accepted (description amended by 0025)
 Date: 2026-11-23
 
 ## Problem

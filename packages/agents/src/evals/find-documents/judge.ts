@@ -5,8 +5,13 @@ import type { FindDocumentsRun, FindDocumentsExpected } from './cases'
 
 const REPLACED_RULES = ['Perda Kota Surabaya 12/2014 (RTRW) is replaced by Perda 3/2025']
 
-const actual = ({ output }: { output: FindDocumentsRun }) =>
+type Actual = (args: { output: FindDocumentsRun }) => string
+
+const actual: Actual = ({ output }) =>
   JSON.stringify(output.error ? { error: output.error } : output.output, null, 2)
+
+const actualWithEvidence: Actual = (args) =>
+  `${actual(args)}\n\nExtracted text per document:\n${args.output.evidence || '(none)'}`
 
 export function createJudgeMetrics(observability: PipelineObservabilityOptions) {
   const model = createJudgeModel(observability, {
@@ -14,13 +19,13 @@ export function createJudgeMetrics(observability: PipelineObservabilityOptions) 
     name: 'Find Documents judge',
   })
 
-  const judge = (name: string, criteria: string) =>
+  const judge = (name: string, criteria: string, read: Actual = actual) =>
     gEval<string, FindDocumentsRun, FindDocumentsExpected, string, ['input', 'actualOutput']>({
       name,
       model,
       criteria,
       evaluationParams: ['input', 'actualOutput'],
-      actual,
+      actual: read,
       required: false,
     })
 
@@ -31,11 +36,12 @@ export function createJudgeMetrics(observability: PipelineObservabilityOptions) 
     ),
     judge(
       'redirect',
-      'Only for an out-of-scope answer: judge whether its message, in the language of the request, says why the request is outside Plano and that Plano covers development and permit documents for Kota Surabaya. An answer with status found passes.',
+      'Only for an out-of-scope answer: judge whether its message, in the language of the request, says why the request is outside Plano and that Plano covers development and permit documents for Kota Surabaya. An answer with status found, or a run that ended in an error, passes.',
     ),
     judge(
       'relevance-grounded',
-      "Judge whether each document's relevance line says concretely how that rule applies to this request, such as which permit step, zoning check or building limit it sets, rather than a generic line like 'regulates buildings'. An answer with no documents passes.",
+      "Judge each document's relevance line against that document's extracted text, listed after the answer. A line passes when it names a provision (Pasal, ayat or Bab) found in that text and says what it sets for the request's topic, with no claim the text does not support, and gives no verdict on whether the analyst's case complies. A document whose read state is unreadable, or detail_page with no provision on the topic, passes when its line only says the full text could not be read. In your reason, name each failing document and what is wrong or missing compared with its text. An answer with no documents passes.",
+      actualWithEvidence,
     ),
   ]
 }

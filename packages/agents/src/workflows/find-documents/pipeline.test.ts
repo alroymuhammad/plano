@@ -21,6 +21,8 @@ const EMPTY_PLAN_RESPONSE = {
   rules: [],
 }
 
+const EMPTY_SELECTION_RESPONSE = { notFound: [], documents: [] }
+
 const EMPTY_ANSWER_RESPONSE = {
   levels: EMPTY_PLAN_RESPONSE.levels,
   notFound: [],
@@ -51,7 +53,12 @@ describe('findDocuments Tavily MCP clarify step', () => {
       onCall: (call) => `remote:${call.name}`,
     })
     const { streamRequests } = mockGateway(t, {
-      completions: [IN_SCOPE_RESPONSE, EMPTY_PLAN_RESPONSE, EMPTY_ANSWER_RESPONSE],
+      completions: [
+        IN_SCOPE_RESPONSE,
+        EMPTY_PLAN_RESPONSE,
+        EMPTY_SELECTION_RESPONSE,
+        EMPTY_ANSWER_RESPONSE,
+      ],
       streamReplies: [
         { tool: 'tavily_search', input: { query: 'RTRW Kota Surabaya' } },
         {
@@ -89,7 +96,12 @@ describe('findDocuments Tavily MCP clarify step', () => {
       onCall: (call) => `remote:${call.name}:${JSON.stringify(call.arguments)}`,
     })
     const { streamRequests } = mockGateway(t, {
-      completions: [IN_SCOPE_RESPONSE, EMPTY_PLAN_RESPONSE, EMPTY_ANSWER_RESPONSE],
+      completions: [
+        IN_SCOPE_RESPONSE,
+        EMPTY_PLAN_RESPONSE,
+        EMPTY_SELECTION_RESPONSE,
+        EMPTY_ANSWER_RESPONSE,
+      ],
       streamReplies: [
         { tool: 'tavily_search', input: { query: 'q1' } },
         { tool: 'tavily_search', input: { query: 'q2' } },
