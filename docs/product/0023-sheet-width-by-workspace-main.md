@@ -1,6 +1,6 @@
 # 0023 — Document sheet framed by workspace width
 
-Status: accepted; amends 0022
+Status: accepted; amends 0022; amended by 0024
 Date: 2026-12-03
 
 ## Problem
