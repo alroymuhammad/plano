@@ -1,6 +1,13 @@
 node_modules
 dist
 .env
+.env.*
+!.env.example
+!.env.production.example
+!lens/.env.example
+*.pem
+*.key
+.DS_Store
 **/routeTree.gen.ts
 .tanstack
 .claude/worktrees/
